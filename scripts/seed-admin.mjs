@@ -155,7 +155,6 @@ if (!ADMIN_PASSWORD) {
 
   ADMIN_PASSWORD = await promptPassword({
     message: 'Admin password (min 8 chars):',
-    default: 'Admin@123456',
     validate: (val) => (val.length >= 8 ? true : 'Password must be at least 8 characters'),
   });
 

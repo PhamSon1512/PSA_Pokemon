@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '~/components/ui/confirm-dialog';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 
 export interface ActivationTarget {
   pack: { id: string; name: string; status: string };
@@ -67,7 +67,7 @@ export function ActivationConfirm({
           onClose();
           onDone();
         } catch (err: any) {
-          toast.error(err?.response?.data?.error || err?.message || 'Chưa đổi được trạng thái, bạn thử lại nhé');
+          toast.error(apiErrorMessage(err, 'Chưa đổi được trạng thái, bạn thử lại nhé'));
         } finally {
           setBusy(false);
         }

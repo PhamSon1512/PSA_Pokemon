@@ -17,7 +17,7 @@ import { EmptyBlock, ListPager, ListSearch, useListControls } from '~/components
 import { StatusBadge } from '~/components/ui/status-badge';
 import { Tabs, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { Textarea } from '~/components/ui/textarea';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { CARD_STATUS_META, RARITY_META } from '~/lib/mystery';
 import { cn } from '~/lib/utils';
 import { formatVnd } from '~/lib/wallet';
@@ -128,7 +128,7 @@ export default function AccountCollectionPage({ loaderData }: Route.ComponentPro
       revalidator.revalidate();
       navigate('/account/deliveries');
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Không thể tạo yêu cầu giao thẻ');
+      toast.error(apiErrorMessage(err, 'Không thể tạo yêu cầu giao thẻ'));
     }
   });
 
@@ -338,7 +338,7 @@ export default function AccountCollectionPage({ loaderData }: Route.ComponentPro
         </div>
       )}
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={(o) => (form.submitting ? undefined : setDialogOpen(o))}>
         <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Yêu cầu giao {selected.size} thẻ</DialogTitle>
@@ -355,7 +355,7 @@ export default function AccountCollectionPage({ loaderData }: Route.ComponentPro
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="dv-name">Người nhận *</Label>
                   <Input id="dv-name" className="mt-1" {...form.getInputProps('recipientName')} />
@@ -372,7 +372,7 @@ export default function AccountCollectionPage({ loaderData }: Route.ComponentPro
                 <Input id="dv-addr" className="mt-1" {...form.getInputProps('address')} />
                 {form.errors.address && <p className="text-destructive mt-1 text-xs">{form.errors.address}</p>}
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <div>
                   <Label htmlFor="dv-ward">Phường/Xã</Label>
                   <Input id="dv-ward" className="mt-1" {...form.getInputProps('ward')} />

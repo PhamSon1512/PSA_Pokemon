@@ -1283,8 +1283,8 @@ export async function listRecentPublicPulls(db: Db, limit = 12) {
     })
     .from(mysteryPulls)
     .innerJoin(users, eq(users.id, mysteryPulls.userId))
-    .orderBy(desc(mysteryPulls.createdAt))
-    .limit(200);
+    .orderBy(desc(mysteryPulls.createdAt)) // mystery_pulls_created_at_idx
+    .limit(80);
   // A 10-pack from one person would otherwise fill the whole ticker: keep at most 2 pulls per collector.
   const perUser = new Map<string, number>();
   const picked = rows

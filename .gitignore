@@ -26,3 +26,7 @@ coverage
 CLAUDE_HANDOFF.md
 baseline-typecheck.txt
 VCA_Mystery_Card_Demo.html
+
+# local login test scripts (contain credentials)
+test-login.ps1
+test-playwright-login.cjs

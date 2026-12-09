@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { getDb } from '~/.server/db';
 import { requireAdminSession } from '~/.server/guard';
+import { cached } from '~/.server/isolate-cache';
 import { getDashboard } from '~/.server/services/dashboard.service';
 import {
   formatDayMonth,
@@ -39,7 +40,8 @@ import { StatusBadge } from '~/components/ui/status-badge';
 export async function loader({ request, context }: Route.LoaderArgs) {
   await requireAdminSession(request, context);
   const period = parsePeriod(new URL(request.url).searchParams.get('period'));
-  return getDashboard(getDb(context), period);
+  // Heavy aggregate: computed at most once a minute per isolate and period.
+  return cached(`admin:dashboard:${period}`, 60_000, () => getDashboard(getDb(context), period));
 }
 
 export const meta = () => [{ title: 'Tổng quan Kinh doanh — VCA TCG Admin' }];

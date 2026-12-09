@@ -7,6 +7,7 @@ import { getAutoloadSettings, parseSiteSettings } from '~/.server/services/setti
 import { FloatingActions } from '~/components/layout/FloatingActions';
 import { Footer } from '~/components/layout/Footer';
 import { Header } from '~/components/layout/Header';
+import { RouteError } from '~/components/RouteError';
 import { isChristmasSeason } from '~/components/xmas/decor';
 import { Snowfall } from '~/components/xmas/Snowfall';
 
@@ -48,4 +49,8 @@ export default function MainLayout({ loaderData }: Route.ComponentProps) {
       {xmas && <Snowfall enabled={snowOn} />}
     </div>
   );
+}
+
+export function ErrorBoundary() {
+  return <RouteError />;
 }

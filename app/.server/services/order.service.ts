@@ -2,7 +2,7 @@ import type { ListOptions } from './_pagination';
 import type { ManualOrderInput, OrderStatusCode, PaymentStatusCode } from '~/lib/order-status';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { createId } from '@paralleldrive/cuid2';
-import { and, asc, count, desc, eq, gte, inArray, isNull, like, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import {
   computeOrderTotals,
   describeAdminTransition,
@@ -163,7 +163,7 @@ export function buildTakeStockAndItemOps(
         db
           .update(productVariants)
           .set({ stock: sql`${productVariants.stock} - ${item.quantity}`, updatedAt: now })
-          .where(and(eq(productVariants.id, item.variantId), gte(productVariants.stock, item.quantity))),
+          .where(eq(productVariants.id, item.variantId)), // no stock filter: the negative-stock trigger aborts the whole batch
       );
     } else {
       ops.push(
@@ -174,7 +174,7 @@ export function buildTakeStockAndItemOps(
             sold: sql`${products.sold} + ${item.quantity}`,
             updatedAt: now,
           })
-          .where(and(eq(products.id, item.productId), gte(products.stock, item.quantity))),
+          .where(eq(products.id, item.productId)), // no stock filter: the negative-stock trigger aborts the whole batch
       );
     }
     ops.push(
@@ -439,6 +439,11 @@ export async function updateOrderStatus(
 export async function submitPaymentProof(db: DrizzleD1Database<any>, orderId: string, userId: string, proofUrl?: string) {
   const detail = await getOrderDetail(db, orderId, userId, false);
   if (!detail) throw new NotFoundError('Không tìm thấy đơn hàng');
+  // Only an unpaid (or failed) payment can be reported; a paid/refunded order must not go back to the queue.
+  if (!['UNPAID', 'FAILED'].includes(String((detail as any).paymentStatus))) {
+    throw new ValidationError('Đơn này không còn chờ thanh toán', 'VALIDATION_FAILED');
+  }
+  if ((detail as any).status === 'CANCELLED') throw new ValidationError('Đơn đã bị hủy', 'VALIDATION_FAILED');
 
   const now = new Date();
   await db.batch([

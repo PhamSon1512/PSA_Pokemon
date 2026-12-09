@@ -75,7 +75,7 @@ export const walletTransactions = table(
   },
   (t) => [
     index('wallet_tx_user_idx').on(t.userId, t.createdAt),
-    index('wallet_tx_type_idx').on(t.type),
+    index('wallet_tx_type_created_idx').on(t.type, t.createdAt),
     uniqueIndex('wallet_tx_ref_udx')
       .on(t.type, t.refType, t.refId)
       .where(sql`${t.refId} IS NOT NULL`),

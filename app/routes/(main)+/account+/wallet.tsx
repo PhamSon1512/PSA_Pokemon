@@ -14,7 +14,7 @@ import { StatusBadge } from '~/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { TopupDialog } from '~/components/wallet/TopupDialog';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { formatVnd, isTransferContentRequired, TOPUP_STATUS_META, WALLET_TX_TYPE_LABEL } from '~/lib/wallet';
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -66,7 +66,7 @@ export default function AccountWalletPage({ loaderData }: Route.ComponentProps) 
       setExisting(res.data);
       setDialogOpen(true);
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Không tải được lệnh nạp');
+      toast.error(apiErrorMessage(err, 'Không tải được lệnh nạp'));
     }
   };
 
@@ -78,7 +78,7 @@ export default function AccountWalletPage({ loaderData }: Route.ComponentProps) 
       setCancelId(null);
       revalidator.revalidate();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Không thể hủy lệnh nạp');
+      toast.error(apiErrorMessage(err, 'Không thể hủy lệnh nạp'));
     }
   };
 

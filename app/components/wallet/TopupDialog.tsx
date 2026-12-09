@@ -8,7 +8,7 @@ import { CurrencyInput } from '~/components/ui/currency-input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '~/components/ui/dialog';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { cn } from '~/lib/utils';
 import { buildTransferQr, formatVnd, isTransferContentRequired } from '~/lib/wallet';
 
@@ -38,9 +38,7 @@ interface TopupDialogProps {
 
 const PRESETS = [50_000, 100_000, 200_000, 500_000, 1_000_000, 2_000_000];
 
-function errMsg(err: any, fallback: string) {
-  return err?.response?.data?.error || err?.message || fallback;
-}
+const errMsg = (err: unknown, fallback: string) => apiErrorMessage(err, fallback);
 
 export function TopupDialog({
   open,
@@ -109,7 +107,7 @@ export function TopupDialog({
   const step = topup ? 2 : 1;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
       <DialogContent className="max-h-[92vh] gap-0 overflow-y-auto p-0 sm:max-w-[480px]">
         {/* Header: title + 2-step progress */}
         <div className="border-line border-b px-6 pt-6 pb-5">

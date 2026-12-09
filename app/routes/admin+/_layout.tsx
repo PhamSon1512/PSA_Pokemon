@@ -31,7 +31,9 @@ import {
 import { canOpen, getAdminAccess } from '~/.server/admin-access';
 import { getDb } from '~/.server/db';
 import { requireAdminSession } from '~/.server/guard';
+import { cached } from '~/.server/isolate-cache';
 import { getActionQueue } from '~/.server/services/dashboard.service';
+import { RouteError } from '~/components/RouteError';
 import { Avatar, AvatarFallback } from '~/components/ui/avatar';
 import { Button } from '~/components/ui/button';
 import { ModeToggle } from '~/components/ui/mode-toggle';
@@ -106,7 +108,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { user, headers } = await requireAdminSession(request, context);
   const db = getDb(context);
   // Menu visibility only (pages/APIs enforce on their own) — access comes from the DB, not the JWT.
-  const [access, queue] = await Promise.all([getAdminAccess(db, user.id), getActionQueue(db)]);
+  const [access, queue] = await Promise.all([
+    getAdminAccess(db, user.id),
+    // The layout loader reruns on every admin click: share the 5 counters for 20s per isolate.
+    cached('admin:action-queue', 20_000, () => getActionQueue(db)),
+  ]);
   const visiblePaths = MENU.flatMap((g) => g.items.map((i) => i.to)).filter((to) => canOpen(access, to));
   // Bell alerts only for sections this account can open.
   const alerts = ALERTS.filter((a) => canOpen(access, a.to.split('?')[0])).map((a) => ({
@@ -338,4 +344,8 @@ export default function AdminLayout() {
       </div>
     </div>
   );
+}
+
+export function ErrorBoundary() {
+  return <RouteError homeHref="/admin" homeLabel="Về trang quản trị" />;
 }

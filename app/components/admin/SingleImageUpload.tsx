@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
+import { apiErrorMessage } from '~/lib/http';
 import { cn } from '~/lib/utils';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -39,7 +40,7 @@ export function SingleImageUpload({ value, onChange, label = 'Tải ảnh', clas
       const url = await uploadImageToMedia(file);
       await onChange(url);
     } catch (err: any) {
-      toast.error(err?.message || 'Không thể tải ảnh');
+      toast.error(apiErrorMessage(err, 'Không thể tải ảnh'));
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = '';

@@ -11,7 +11,7 @@ import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { Textarea } from '~/components/ui/textarea';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { clearCart, store } from '~/lib/store';
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -82,7 +82,7 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
         navigate(`/orders/${res.data.id}`);
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Không thể tạo đơn hàng, vui lòng thử lại');
+      toast.error(apiErrorMessage(err, 'Không thể tạo đơn hàng, vui lòng thử lại'));
     } finally {
       setSubmitting(false);
     }

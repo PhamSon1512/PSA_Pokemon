@@ -12,7 +12,7 @@ import { EmptyBlock, ListPager, ListSearch, TableShell, useListControls } from '
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '~/components/ui/sheet';
 import { StatusBadge } from '~/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { DELIVERY_STATUS_META, RARITY_META } from '~/lib/mystery';
 import { cn } from '~/lib/utils';
 import { formatVnd } from '~/lib/wallet';
@@ -351,7 +351,7 @@ export default function AccountDeliveriesPage({ loaderData }: Route.ComponentPro
             setOpenId(null);
             revalidator.revalidate();
           } catch (err: any) {
-            toast.error(err?.response?.data?.error || 'Không thể huỷ đơn');
+            toast.error(apiErrorMessage(err, 'Không thể huỷ đơn'));
           }
         }}
       />

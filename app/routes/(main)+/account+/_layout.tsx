@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Outlet } from 'react-router';
-import { CreditCard, Gift, History, Package, Search, ShoppingBag, Truck, User, Wallet } from 'lucide-react';
+import { Gift, History, Search, ShoppingBag, Truck, User, Wallet } from 'lucide-react';
 import { useSnapshot } from 'valtio';
 import { UserAvatar } from '~/components/ui/user-avatar';
 import { roleLabel } from '~/lib/roles';
@@ -19,9 +19,7 @@ export default function AccountLayout() {
     { to: '/account/collection', label: 'Bộ sưu tập của tôi', icon: <Gift className="h-4 w-4" />, end: false },
     { to: '/account/mystery-history', label: 'Lịch sử quay', icon: <History className="h-4 w-4" />, end: false },
     { to: '/account/deliveries', label: 'Đơn giao thẻ', icon: <Truck className="h-4 w-4" />, end: false },
-    { to: '/account/cards', label: 'Thẻ gửi thẩm định', icon: <Package className="h-4 w-4" />, end: false },
     { to: '/account/grading', label: 'Hồ sơ thẩm định', icon: <Search className="h-4 w-4" />, end: false },
-    { to: '/account/products', label: 'Sản phẩm đang bán', icon: <CreditCard className="h-4 w-4" />, end: false },
     { to: '/account/orders', label: 'Đơn hàng mua', icon: <ShoppingBag className="h-4 w-4" />, end: false },
   ];
 

@@ -11,7 +11,7 @@ import { Button } from '~/components/ui/button';
 import { ConfirmDialog } from '~/components/ui/confirm-dialog';
 import { StatusBadge } from '~/components/ui/status-badge';
 import { PayWithWalletButton } from '~/components/wallet/PayWithWalletButton';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { isAdminRole } from '~/lib/roles';
 
 export async function loader({ request, context, params }: Route.LoaderArgs) {
@@ -34,9 +34,10 @@ export default function AccountGradingDetailPage({ loaderData }: Route.Component
     try {
       await http.post(`/api/grading/submissions/${submission.id}/cancel`, {});
       toast.success('Đã hủy hồ sơ thẩm định');
+      setCancelOpen(false);
       revalidator.revalidate();
     } catch (err: any) {
-      toast.error(err?.message || 'Không thể hủy hồ sơ');
+      toast.error(apiErrorMessage(err, 'Không thể hủy hồ sơ'));
     }
   };
 

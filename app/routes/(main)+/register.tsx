@@ -53,8 +53,11 @@ export default function RegisterPage() {
     },
   });
 
+  const [submitting, setSubmitting] = useState(false);
   const handleSubmit = form.onSubmit(
     async (values) => {
+      if (submitting) return;
+      setSubmitting(true);
       try {
         await xior.post('/api/auth/register', {
           email: values.email.trim().toLowerCase(),
@@ -73,6 +76,8 @@ export default function RegisterPage() {
           'Chưa tạo được tài khoản, bạn thử lại nhé';
         if (data?.error?.field && data.error.field in form.values) form.setFieldError(data.error.field, msg);
         toast.error(err?.response?.status === 429 ? 'Bạn thao tác quá nhanh, vui lòng đợi một chút rồi thử lại' : msg);
+      } finally {
+        setSubmitting(false);
       }
     },
     // Move focus to the first field that needs attention.
@@ -245,8 +250,13 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <Button type="submit" className="bg-vca-900 hover:bg-vca-800 h-11 w-full rounded-xl font-semibold text-white shadow-md">
-          Tạo tài khoản
+        <Button
+          type="submit"
+          disabled={submitting}
+          aria-busy={submitting}
+          className="bg-vca-900 hover:bg-vca-800 h-11 w-full rounded-xl font-semibold text-white shadow-md"
+        >
+          {submitting ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}
         </Button>
         <p className="-mt-3 text-[12px] text-[#7a8196]">
           <span className="text-red-500">*</span> Thông tin bắt buộc

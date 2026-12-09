@@ -42,7 +42,6 @@ const vnDay = (col: AnySQLiteColumn | SQL) => sql<string>`date(${col} + 25200, '
 const num = (expr: SQL) => sql<number>`coalesce(${expr}, 0)`.mapWith(Number);
 
 const topupAmount = sql`coalesce(${walletTopups.receivedAmount}, ${walletTopups.amount})`;
-const topupDate = sql`coalesce(${walletTopups.reviewedAt}, ${walletTopups.createdAt})`;
 const SERVICE_FEE_TYPES = ['GRADING_FEE', 'DELIVERY_FEE'] as const;
 
 export type Kpi = { current: number; previous: number; change: number | null };
@@ -86,7 +85,8 @@ async function totalsFor(db: Db, from: number, to: number) {
     db
       .select({ sum: num(sql`sum(${topupAmount})`) })
       .from(walletTopups)
-      .where(and(eq(walletTopups.status, 'APPROVED'), inRange(topupDate, from, to))),
+      // Approved rows always carry reviewed_at, so this range uses wallet_topups_status_reviewed_idx.
+      .where(and(eq(walletTopups.status, 'APPROVED'), inRange(walletTopups.reviewedAt, from, to))),
     db
       .select({ sum: num(sql`sum(${mysteryPulls.pricePaid})`), n: sql<number>`count(*)`.mapWith(Number) })
       .from(mysteryPulls)

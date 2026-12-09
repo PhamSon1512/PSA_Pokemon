@@ -1,11 +1,11 @@
-import { and, asc, count, desc, eq, inArray, isNull, like, lt, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, like, lt, or } from 'drizzle-orm';
 import { type DrizzleD1Database } from 'drizzle-orm/d1';
 import { badges } from '~/models/badge';
 import { categories } from '~/models/category';
 import { products } from '~/models/product';
 import { productBadgeAssignments } from '~/models/product_badge_assignment';
 import { productVariants } from '~/models/product_variant';
-import { clampLimit } from './_pagination';
+import { clampLimit, cursorCondition, encodeCursor } from './_pagination';
 
 export interface ListAdminProductsParams {
   page?: number;
@@ -161,8 +161,20 @@ export async function listPublicProducts(
     conditions.push(or(like(products.name, pattern), like(products.description, pattern)));
   }
 
-  if (opts.cursor && (!opts.sort || opts.sort === 'new')) {
-    conditions.push(lt(products.id, opts.cursor));
+  // Keyset cursor matching the ORDER BY below (ids are random cuid2, so "id < cursor" alone skips/repeats rows).
+  const priceSort = opts.sort === 'price_asc' || opts.sort === 'price_desc';
+  if (opts.cursor) {
+    if (priceSort) {
+      const [p, cid] = opts.cursor.split('~');
+      const price = Number(p);
+      if (Number.isFinite(price) && cid) {
+        const beyond = opts.sort === 'price_asc' ? gt(products.price, price) : lt(products.price, price);
+        conditions.push(or(beyond, and(eq(products.price, price), lt(products.id, cid))));
+      }
+    } else {
+      const cond = cursorCondition(products.createdAt, products.id, opts.cursor);
+      if (cond) conditions.push(cond);
+    }
   }
 
   const orderBy =
@@ -181,7 +193,8 @@ export async function listPublicProducts(
 
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
-  const nextCursor = hasMore && pageRows.length > 0 ? pageRows[pageRows.length - 1].id : null;
+  const last = pageRows[pageRows.length - 1];
+  const nextCursor = hasMore && last ? (priceSort ? `${last.price}~${last.id}` : encodeCursor(last.createdAt, last.id)) : null;
 
   const withVariants = await attachVariantsBatch(db, pageRows);
   const items = await attachBadgesBatch(db, withVariants);
@@ -197,12 +210,13 @@ export async function getProductById(db: DrizzleD1Database<any>, id: string) {
   return attachBadges(db, await attachVariants(db, product));
 }
 
-export async function getPublicProducts(db: DrizzleD1Database<any>) {
+export async function getPublicProducts(db: DrizzleD1Database<any>, limit = 24) {
   const rows = await db
     .select()
     .from(products)
     .where(and(eq(products.status, 'ACTIVE'), isNull(products.deletedAt)))
-    .orderBy(desc(products.createdAt));
+    .orderBy(desc(products.createdAt))
+    .limit(limit);
   const withVariants = await attachVariantsBatch(db, rows);
   return attachBadgesBatch(db, withVariants);
 }

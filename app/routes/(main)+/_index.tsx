@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { useSnapshot } from 'valtio';
 import { getDb } from '~/.server/db';
 import { getOptionalUserId } from '~/.server/guard';
+import { cached } from '~/.server/isolate-cache';
 import { getHomepagePack, listRecentPublicPulls } from '~/.server/services/mystery.service';
 import { getWalletBalance } from '~/.server/services/wallet.service';
 import { CardArt, FoilFrame } from '~/components/mystery/CardArt';
@@ -25,7 +26,7 @@ import { AppTooltip } from '~/components/ui/app-tooltip';
 import { Button } from '~/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '~/components/ui/dialog';
 import { CandyCane, ChristmasTree, GiftBox, HangingBauble, SnowDrift } from '~/components/xmas/decor';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { formatBps, formatRate, perPullPrice, RARITY_META, savingPct } from '~/lib/mystery';
 import { DEFAULT_CONTENT } from '~/lib/site-content';
 import { store } from '~/lib/store';
@@ -37,7 +38,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const userId = await getOptionalUserId(request, context);
   const [pack, recent, walletBalance] = await Promise.all([
     getHomepagePack(db),
-    listRecentPublicPulls(db, 14),
+    // Same feed for everyone: one D1 read per isolate every 15s instead of one per page view.
+    cached('home:recent-pulls', 15_000, () => listRecentPublicPulls(db, 14)),
     userId ? getWalletBalance(db, userId).catch(() => null) : Promise.resolve(null),
   ]);
   return { pack, recent, walletBalance };
@@ -190,7 +192,7 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
       setSpinning(res.data.results);
       revalidator.revalidate();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Chưa mở được túi, bạn thử lại giúp VCA nhé');
+      toast.error(apiErrorMessage(err, 'Chưa mở được túi, bạn thử lại giúp VCA nhé'));
       revalidator.revalidate();
     } finally {
       setOpening(null);

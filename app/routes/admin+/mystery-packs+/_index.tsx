@@ -16,7 +16,7 @@ import { ConfirmDialog } from '~/components/ui/confirm-dialog';
 import { EmptyBlock, ListSearch, TableShell } from '~/components/ui/list-controls';
 import { StatusBadge } from '~/components/ui/status-badge';
 import { Switch } from '~/components/ui/switch';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { PACK_STATUS_META, tierPriceRange } from '~/lib/mystery';
 import { cn } from '~/lib/utils';
 import { formatVnd } from '~/lib/wallet';
@@ -424,7 +424,7 @@ export default function AdminMysteryPacksPage({ loaderData }: Route.ComponentPro
             setDeleting(null);
             revalidator.revalidate();
           } catch (err: any) {
-            toast.error(err?.response?.data?.error || 'Chưa xoá được, bạn thử lại nhé');
+            toast.error(apiErrorMessage(err, 'Chưa xoá được, bạn thử lại nhé'));
           } finally {
             setDeleteBusy(false);
           }

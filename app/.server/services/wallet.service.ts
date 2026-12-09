@@ -15,7 +15,7 @@ import {
   walletTopups,
   walletTransactions,
 } from '~/models';
-import { ConflictError, NotFoundError, ValidationError } from '../errors';
+import { AuthorizationError, ConflictError, NotFoundError, ValidationError } from '../errors';
 import { recordAuditLog } from './audit-log.service';
 import { getDefaultPaymentAccount } from './payment-account.service';
 
@@ -400,6 +400,23 @@ export async function approveTopup(db: Db, id: string, opts: ApproveOptions = {}
   const credit = Math.floor(Number(opts.receivedAmount ?? topup.amount));
   if (!Number.isFinite(credit) || credit <= 0) {
     throw new ValidationError('Số tiền thực nhận không hợp lệ', 'VALIDATION_FAILED');
+  }
+
+  // Money controls for a person approving (automatic bank matching has no actor):
+  // nobody credits their own wallet, and only a superadmin may credit more than the customer asked for.
+  if (opts.actorId) {
+    if (opts.actorId === topup.userId) {
+      throw new AuthorizationError('Không thể tự duyệt lệnh nạp vào ví của chính mình. Nhờ một quản trị viên khác duyệt.');
+    }
+    if (credit > topup.amount) {
+      const [actor] = await db.select({ role: users.role }).from(users).where(eq(users.id, opts.actorId)).limit(1);
+      if (actor?.role !== 'superadmin') {
+        throw new ValidationError(
+          `Số tiền thực nhận (${vnd(credit)}) lớn hơn số khách yêu cầu (${vnd(topup.amount)}). Chỉ Superadmin được duyệt vượt số yêu cầu.`,
+          'VALIDATION_FAILED',
+        );
+      }
+    }
   }
 
   const now = new Date();

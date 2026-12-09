@@ -467,3 +467,14 @@ h6 {
   font-family: var(--font-sans);
   letter-spacing: -0.01em;
 }
+
+/* Top progress bar in brand gold (nprogress default is #29d) */
+#nprogress .bar {
+  background: var(--color-gold-400);
+  height: 3px;
+}
+#nprogress .peg {
+  box-shadow:
+    0 0 10px var(--color-gold-400),
+    0 0 5px var(--color-gold-400);
+}

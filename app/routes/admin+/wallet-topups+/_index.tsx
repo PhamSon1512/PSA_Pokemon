@@ -52,7 +52,7 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
 ];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
-  const { headers } = await requireAdminSession(request, context);
+  const { user, headers } = await requireAdminSession(request, context);
   const url = new URL(request.url);
   const db = getDb(context) as any;
   const size = [10, 20, 50, 100].includes(Number(url.searchParams.get('size'))) ? Number(url.searchParams.get('size')) : 20;
@@ -68,7 +68,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     topupKpis(db),
     viewId ? getTopupAdmin(db, viewId).catch(() => null) : Promise.resolve(null),
   ]);
-  return data({ items: list.items, total: Number(list.total), kpis, detail }, headers ? { headers } : undefined);
+  return data(
+    { items: list.items, total: Number(list.total), kpis, detail, canManualCredit: user.role === 'superadmin' },
+    headers ? { headers } : undefined,
+  );
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<OpsActionResult> {
@@ -161,7 +164,7 @@ export function ErrorBoundary() {
 type Row = Route.ComponentProps['loaderData']['items'][number];
 
 export default function AdminWalletTopupsPage({ loaderData }: Route.ComponentProps) {
-  const { items, total, kpis, detail } = loaderData as typeof loaderData & { detail: TopupDetail | null };
+  const { items, total, kpis, detail, canManualCredit } = loaderData as typeof loaderData & { detail: TopupDetail | null };
   const list = useUrlList({ status: 'open' });
   const loading = useListLoading();
   const { run, busy } = useOpsAction();
@@ -223,9 +226,11 @@ export default function AdminWalletTopupsPage({ loaderData }: Route.ComponentPro
           </>
         }
         actions={
-          <Button type="button" onClick={() => setCreditOpen(true)}>
-            <PlusCircle className="mr-1.5 h-4 w-4" /> Cộng tiền thủ công
-          </Button>
+          canManualCredit ? (
+            <Button type="button" onClick={() => setCreditOpen(true)}>
+              <PlusCircle className="mr-1.5 h-4 w-4" /> Cộng tiền thủ công
+            </Button>
+          ) : undefined
         }
       />
 

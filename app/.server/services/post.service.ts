@@ -1,28 +1,30 @@
 import type { PostDraft, PostStatus } from '~/components/admin/blog/post-form';
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { type DrizzleD1Database } from 'drizzle-orm/d1';
 import { plainTextLength, POST_CATEGORIES, validatePostDraft } from '~/components/admin/blog/post-form';
 import { posts } from '~/models/post';
 import { users } from '~/models/user';
 
-/** Public read: only PUBLISHED posts are visible (drafts and hidden posts 404). Counts a view. */
+/** Public read: only PUBLISHED posts are visible (drafts and hidden posts 404). Does not count a view. */
 export async function getPostBySlug(db: DrizzleD1Database<any>, slug: string) {
   const [post] = await db
     .select()
     .from(posts)
     .where(and(eq(posts.slug, slug), eq(posts.status, 'PUBLISHED')))
     .limit(1);
-  if (post) {
-    await db
-      .update(posts)
-      .set({ viewCount: (post.viewCount || 0) + 1 })
-      .where(eq(posts.id, post.id));
-  }
   return post;
 }
 
-export async function getPublicPosts(db: DrizzleD1Database<any>) {
-  return db.select().from(posts).where(eq(posts.status, 'PUBLISHED')).orderBy(desc(posts.publishedAt));
+/** Atomic +1 (no read-modify-write race). Callers run it in waitUntil so the page does not wait for the write. */
+export function countPostView(db: DrizzleD1Database<any>, id: string) {
+  return db
+    .update(posts)
+    .set({ viewCount: sql`coalesce(${posts.viewCount}, 0) + 1` })
+    .where(eq(posts.id, id));
+}
+
+export async function getPublicPosts(db: DrizzleD1Database<any>, limit = 60) {
+  return db.select().from(posts).where(eq(posts.status, 'PUBLISHED')).orderBy(desc(posts.publishedAt)).limit(limit);
 }
 
 export async function listAdminPosts(db: DrizzleD1Database<any>) {

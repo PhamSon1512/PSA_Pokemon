@@ -28,5 +28,5 @@ export const posts = table(
       .$default(() => new Date()),
     updatedAt: integer('updated_at', { mode: 'timestamp' }),
   },
-  (t) => [index('posts_slug_idx').on(t.slug), index('posts_status_idx').on(t.status)],
+  (t) => [index('posts_status_idx').on(t.status), index('posts_status_published_idx').on(t.status, t.publishedAt)],
 );

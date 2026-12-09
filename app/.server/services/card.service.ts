@@ -14,15 +14,15 @@ export async function getCardByCertNumber(db: DrizzleD1Database<any>, certNumber
 }
 
 export async function searchCards(db: DrizzleD1Database<any>, q?: string) {
-  let query = db.select().from(cards).where(isNull(cards.deletedAt)).$dynamic();
-
-  // Search by certNumber or cardName
-  if (q) {
-    const searchStr = q.replace(/^#/, ''); // Remove # if present for cert search
-    query = query.where(or(like(cards.certNumber, `%${searchStr}%`), like(cards.cardName, `%${q}%`))) as any;
-  }
-
-  return query.limit(10).orderBy(desc(cards.createdAt));
+  // One WHERE: a second .where() on a $dynamic query replaces the first, which let deleted cards through.
+  const term = q?.trim();
+  const search = term ? or(like(cards.certNumber, `%${term.replace(/^#/, '')}%`), like(cards.cardName, `%${term}%`)) : undefined;
+  return db
+    .select()
+    .from(cards)
+    .where(and(isNull(cards.deletedAt), search))
+    .orderBy(desc(cards.createdAt))
+    .limit(10);
 }
 
 /** Cursor-paginated (max 50 per page). Returns { items, nextCursor }. */

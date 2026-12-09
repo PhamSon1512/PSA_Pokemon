@@ -13,7 +13,7 @@ import { Button } from '~/components/ui/button';
 import { ConfirmDialog } from '~/components/ui/confirm-dialog';
 import { StatusBadge } from '~/components/ui/status-badge';
 import { PayWithWalletButton } from '~/components/wallet/PayWithWalletButton';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { isAdminRole } from '~/lib/roles';
 
 export async function loader({ request, context, params }: Route.LoaderArgs) {
@@ -61,7 +61,7 @@ export default function OrderDetailPage({ loaderData }: Route.ComponentProps) {
       toast.success('Đã gửi thông báo xác nhận chuyển khoản cho Admin');
       revalidator.revalidate();
     } catch (err: any) {
-      toast.error(err?.message || 'Không thể cập nhật');
+      toast.error(apiErrorMessage(err, 'Không thể cập nhật'));
     } finally {
       setConfirmingPayment(false);
     }
@@ -71,9 +71,10 @@ export default function OrderDetailPage({ loaderData }: Route.ComponentProps) {
     try {
       await http.post(`/api/orders/${order.id}/cancel`, { reason: 'Khách hàng tự hủy đơn' });
       toast.success('Đã hủy đơn hàng và hoàn lại tồn kho');
+      setCancelOpen(false);
       revalidator.revalidate();
     } catch (err: any) {
-      toast.error(err?.message || 'Không thể hủy đơn hàng');
+      toast.error(apiErrorMessage(err, 'Không thể hủy đơn hàng'));
     }
   };
 

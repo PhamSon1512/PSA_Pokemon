@@ -19,6 +19,7 @@ import { Label } from '~/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
 import { StatusBadge } from '~/components/ui/status-badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip';
+import { apiErrorMessage } from '~/lib/http';
 
 /* ─────────────────────── Color Presets ─────────────────────── */
 const COLOR_PRESETS = [
@@ -197,7 +198,7 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
       setEditOpen(false);
       revalidate();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Có lỗi xảy ra khi cập nhật nhãn');
+      toast.error(apiErrorMessage(err, 'Có lỗi xảy ra khi cập nhật nhãn'));
     } finally {
       setIsSubmitting(false);
     }

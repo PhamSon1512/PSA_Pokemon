@@ -1,14 +1,20 @@
 import type { Route } from './+types/$slug';
 import { Link } from 'react-router';
+import { isbot } from 'isbot';
 import { getDb } from '~/.server/db';
-import { getPostBySlug } from '~/.server/services/post.service';
+import { countPostView, getPostBySlug } from '~/.server/services/post.service';
 import { sanitizeHtml } from '~/lib/sanitize';
 
-export async function loader({ context, params }: Route.LoaderArgs) {
+export async function loader({ request, context, params }: Route.LoaderArgs) {
   const db = getDb(context);
   const post = await getPostBySlug(db, params.slug);
   if (!post) {
     throw new Response('Not Found', { status: 404 });
+  }
+  // Count real readers only, after the response (1 D1 write per view would otherwise block rendering).
+  if (!isbot(request.headers.get('user-agent'))) {
+    const pending = countPostView(db, post.id).catch(() => {});
+    (context as any).cloudflare?.ctx?.waitUntil?.(pending);
   }
   return { post };
 }

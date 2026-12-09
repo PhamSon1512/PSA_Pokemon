@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~
 import { StatusBadge } from '~/components/ui/status-badge';
 import { Textarea } from '~/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip';
+import { apiErrorMessage } from '~/lib/http';
 
 /* ─────────────────────── Slug helper ─────────────────────── */
 function generateSlug(text: string, maxLen = 80): string {
@@ -163,7 +164,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
       setEditOpen(false);
       revalidate();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Có lỗi xảy ra khi cập nhật danh mục');
+      toast.error(apiErrorMessage(err, 'Có lỗi xảy ra khi cập nhật danh mục'));
     } finally {
       setIsSubmitting(false);
     }

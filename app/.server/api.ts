@@ -388,14 +388,25 @@ const requireAuthUser = createMiddleware<Env>(async (c, next) => {
     return c.json({ error: 'Unauthorized' }, 401);
   }
   const token = authHeader.slice(7);
+  let payload: Awaited<ReturnType<typeof verifyJwt>>;
   try {
-    const payload = await verifyJwt(token, c.env.JWT_SECRET, 'access');
-    c.set('userId', payload.sub);
-    c.set('userRole', payload.role);
-    await next();
+    payload = await verifyJwt(token, c.env.JWT_SECRET, 'access');
   } catch {
     return c.json({ error: 'Unauthorized' }, 401);
   }
+  // Status/role from the DB (1 primary-key read): a locked, deleted or demoted account stops at once,
+  // instead of keeping wallet/pack/order access until its access token expires.
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const [row] = await db
+    .select({ role: users.role, status: users.status, deletedAt: users.deletedAt })
+    .from(users)
+    .where(eq(users.id, payload.sub))
+    .limit(1);
+  const role = effectiveRole(row);
+  if (!role) return c.json({ error: 'Unauthorized' }, 401);
+  c.set('userId', payload.sub);
+  c.set('userRole', role);
+  await next();
 });
 
 function createAuthRateLimit(scope: string) {
@@ -424,8 +435,51 @@ function createUserRateLimit(scope: string) {
 
 // Registration order matters in Hono: guards must be declared BEFORE the route handlers below.
 api.use('/auth/login', createAuthRateLimit('login'));
+// Stricter login limiter, per IP and per account: slows password guessing even across many IPs.
+api.use('/auth/login', async (c, next) => {
+  const limiter = (c.env as any)?.LOGIN_RATE_LIMITER;
+  if (limiter && c.req.method === 'POST') {
+    const ip = c.req.header('cf-connecting-ip') || 'unknown';
+    const body = (await c.req.raw
+      .clone()
+      .json()
+      .catch(() => null)) as { email?: unknown } | null;
+    const account = typeof body?.email === 'string' ? body.email.trim().toLowerCase().slice(0, 120) : '';
+    const checks = [limiter.limit({ key: `ip:${ip}` }), account ? limiter.limit({ key: `acct:${account}` }) : null];
+    const results = await Promise.all(checks.filter(Boolean));
+    if (results.some((r: any) => !r.success)) {
+      return c.json(
+        { error: { code: 'RATE_LIMITED', message: 'Bạn đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 1 phút.' } },
+        429,
+      );
+    }
+  }
+  return next();
+});
 api.use('/auth/register', createAuthRateLimit('register'));
 api.use('/admin/*', requireApiAccess);
+// Every successful admin write through the API leaves an audit entry (payment accounts, order payment,
+// settings, notifications, product deletes… had none). Written after the response, never blocks it.
+api.use('/admin/*', async (c, next) => {
+  await next();
+  const method = c.req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || c.res.status >= 400) return;
+  const path = new URL(c.req.url).pathname.replace(/^\/api/, '');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const write = recordAuditLog(db, {
+    actorId: c.get('userId') ?? null,
+    action: `api.${method.toLowerCase()}`,
+    resource: path.split('/')[2] ?? 'admin',
+    resourceId: path.split('/')[3] ?? null,
+    summary: `${method} ${path}`,
+    ip: c.req.header('cf-connecting-ip') ?? null,
+  });
+  try {
+    c.executionCtx.waitUntil(write);
+  } catch {
+    await write; // no execution context (tests)
+  }
+});
 // Superadmin-only areas (spec 5.4 §3): admins keep the RBAC wildcard, so this is a hard check on the DB role.
 const requireSuperadminApi = createMiddleware<Env>(async (c, next) => {
   try {
@@ -537,8 +591,9 @@ api.openapi(authRegisterRoute, async (c) => {
     return c.json(result.user, 201);
   } catch (err: any) {
     console.error('REGISTER ERROR:', err);
-    const status = err?.statusCode ?? 500;
-    return c.json({ error: { message: err.message, code: err.code ?? 'INTERNAL_ERROR' } }, status);
+    // toErrorResponse hides internal (D1/SQL) messages on 5xx; validation messages still reach the user.
+    const { status, body } = toErrorResponse(err);
+    return c.json(body, status as 400);
   }
 });
 

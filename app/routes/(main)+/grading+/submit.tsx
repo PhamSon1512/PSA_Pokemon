@@ -9,7 +9,7 @@ import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { Textarea } from '~/components/ui/textarea';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { store } from '~/lib/store';
 
 export async function loader({ context }: { context: import('react-router').AppLoadContext }) {
@@ -69,7 +69,7 @@ export default function GradingSubmissionPage() {
       toast.success('Đã gửi hồ sơ thẩm định thành công!');
       navigate(`/account/grading/${res.data.id}`);
     } catch (err: any) {
-      toast.error(err?.message || 'Không thể gửi hồ sơ thẩm định');
+      toast.error(apiErrorMessage(err, 'Không thể gửi hồ sơ thẩm định'));
     } finally {
       setSubmitting(false);
     }

@@ -111,7 +111,7 @@ http.interceptors.response.use(
         flushQueue(null, refreshError);
 
         // Refresh token also expired / invalid → force logout
-        toast.error('Your session has expired. Please log in again.');
+        toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
         forceLogout();
         return Promise.reject(refreshError);
       } finally {
@@ -119,12 +119,8 @@ http.interceptors.response.use(
       }
     }
 
-    // Show toast for non-401 client errors only
-    if (status && status !== 401 && status < 500) {
-      const message = error.response?.data?.message || 'There was a problem with the request';
-      toast.error(message);
-    }
-
+    // No global toast here: every caller shows its own Vietnamese message via apiErrorMessage(),
+    // a toast from here too would double up (and the server never sends `data.message`).
     return Promise.reject(error);
   },
 );
@@ -136,4 +132,23 @@ http.plugins.use(throttlePlugin());
 /** Extract the error message from an xior API error response */
 export function getApiError(err: unknown, fallback = 'Something went wrong'): string {
   return (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? fallback;
+}
+
+/**
+ * User-facing message for a failed API call. Handles both server shapes:
+ * `{ error: "text" }` and `{ error: { message, field } }`, plus rate limits and network failures.
+ */
+export function apiErrorMessage(err: unknown, fallback = 'Có lỗi xảy ra, vui lòng thử lại'): string {
+  const e = err as { response?: { status?: number; data?: any } } | null;
+  const status = e?.response?.status;
+  const data = e?.response?.data;
+  if (data?.error && typeof data.error === 'object' && typeof data.error.message === 'string') return data.error.message;
+  if (typeof data?.error === 'string' && data.error && !/^(Unauthorized|Forbidden|Not found)$/i.test(data.error)) return data.error;
+  if (typeof data?.message === 'string' && data.message) return data.message;
+  if (status === 429) return 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút';
+  if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại';
+  if (status === 403) return 'Bạn không có quyền thực hiện thao tác này';
+  if (status === 404) return 'Không tìm thấy dữ liệu';
+  if (!e?.response) return 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại';
+  return fallback;
 }

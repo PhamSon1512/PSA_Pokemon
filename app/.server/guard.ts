@@ -129,12 +129,24 @@ export async function requireAuthSession(request: Request, context: AppLoadConte
 
   try {
     const payload = await verifyJwt(token, env.JWT_SECRET, 'access');
-
+    const db = getDb(context);
     // Warm RBAC cache — skip DB creation if already loaded
-    if (!isPoliciesLoaded()) await ensurePolicies(getDb(context));
-
-    return { user: payloadToAuthUser(payload), headers: null };
-  } catch {
+    if (!isPoliciesLoaded()) await ensurePolicies(db);
+    // Status/role from the DB: a locked/deleted account is signed out now, a demoted admin loses admin views now.
+    const [row] = await db
+      .select({ role: users.role, status: users.status, deletedAt: users.deletedAt })
+      .from(users)
+      .where(eq(users.id, payload.sub))
+      .limit(1);
+    const role = effectiveRole(row);
+    if (!role) {
+      const cleared = new Headers();
+      clearAuthCookies().forEach((c) => cleared.append('Set-Cookie', c));
+      throw redirect('/login', { headers: cleared });
+    }
+    return { user: { ...payloadToAuthUser(payload), role }, headers: null };
+  } catch (err) {
+    if (err instanceof Response) throw err;
     // Access token expired → try silent refresh
     if (!refreshToken) throw redirect('/login');
 

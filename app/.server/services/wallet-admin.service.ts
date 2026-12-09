@@ -8,7 +8,7 @@ import { and, count, eq, gte, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { MANUAL_CREDIT_PREFIX } from '~/lib/wallet';
 import { notifications, paymentAccounts, users, walletTopups } from '~/models';
-import { NotFoundError, ValidationError } from '../errors';
+import { AuthorizationError, NotFoundError, ValidationError } from '../errors';
 import { recordAuditLog } from './audit-log.service';
 import { approveTopup, getWalletConfig } from './wallet.service';
 
@@ -107,6 +107,12 @@ export function validateManualCredit(input: { userId?: string; amount?: number; 
 export async function createManualCredit(db: Db, actor: Actor, input: { userId: string; amount: number; reason: string }) {
   const errors = validateManualCredit(input);
   if (Object.keys(errors).length) return { errors };
+  // Creating money without a bank transfer: superadmin only, never into one's own wallet (role read from the DB).
+  const [me] = await db.select({ role: users.role }).from(users).where(eq(users.id, actor.id)).limit(1);
+  if (me?.role !== 'superadmin') {
+    throw new AuthorizationError('Chỉ Superadmin được cộng tiền thủ công vào ví khách.');
+  }
+  if (input.userId === actor.id) return { errors: { userId: 'Không thể tự cộng tiền vào ví của chính mình' } };
   const [customer] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, input.userId)).limit(1);
   if (!customer) return { errors: { userId: 'Không tìm thấy khách hàng' } };
   await getWalletConfig(db); // keeps settings warm; prefix is not used for manual credits

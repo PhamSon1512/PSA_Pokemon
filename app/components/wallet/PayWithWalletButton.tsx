@@ -4,7 +4,7 @@ import { Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
 import { ConfirmDialog } from '~/components/ui/confirm-dialog';
-import { http } from '~/lib/http';
+import { apiErrorMessage, http } from '~/lib/http';
 import { formatVnd } from '~/lib/wallet';
 
 interface PayWithWalletButtonProps {
@@ -30,7 +30,7 @@ export function PayWithWalletButton({ kind, id, amount, balance, label, onPaid }
       setOpen(false);
       onPaid?.();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || err?.message || 'Thanh toán bằng ví thất bại');
+      toast.error(apiErrorMessage(err, 'Thanh toán bằng ví thất bại'));
     } finally {
       setBusy(false);
     }
