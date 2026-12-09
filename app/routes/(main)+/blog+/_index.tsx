@@ -70,6 +70,8 @@ export default function BlogIndexPage({ loaderData }: Route.ComponentProps) {
               <div className="relative h-[200px] overflow-hidden bg-gray-100 dark:bg-gray-800">
                 {post.coverImage ? (
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={post.coverImage}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     alt={post.title}

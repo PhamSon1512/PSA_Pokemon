@@ -31,7 +31,11 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 
   const related = product.categoryId ? await getRelatedProducts(db, product.categoryId, product.slug, 6) : [];
 
-  return { product, related };
+  // Sanitized on the server so the xss library stays out of the client bundle.
+  return {
+    product: { ...product, description: product.description ? sanitizeHtml(product.description) : product.description },
+    related,
+  };
 }
 
 export const meta: Route.MetaFunction = ({ data }: any) => {
@@ -277,7 +281,7 @@ export default function ProductDetailPage({ loaderData }: Route.ComponentProps) 
               {product.description ? (
                 <div
                   className="prose prose-sm dark:prose-invert max-w-none text-gray-700 dark:text-gray-300"
-                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.description) }}
+                  dangerouslySetInnerHTML={{ __html: product.description }}
                 />
               ) : (
                 <p className="text-muted-foreground text-sm">Đang cập nhật mô tả chi tiết cho sản phẩm này.</p>

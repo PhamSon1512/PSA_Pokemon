@@ -16,7 +16,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     const pending = countPostView(db, post.id).catch(() => {});
     (context as any).cloudflare?.ctx?.waitUntil?.(pending);
   }
-  return { post };
+  // Sanitized on the server so the xss library stays out of the client bundle.
+  return { post: { ...post, content: sanitizeHtml(post.content) } };
 }
 
 export function meta({ data }: Route.MetaArgs) {
@@ -61,10 +62,7 @@ export default function BlogPostPage({ loaderData }: Route.ComponentProps) {
             </div>
           )}
 
-          <div
-            className="prose prose-lg dark:prose-invert max-w-none"
-            dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }}
-          />
+          <div className="prose prose-lg dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: post.content }} />
         </article>
       </div>
     </div>

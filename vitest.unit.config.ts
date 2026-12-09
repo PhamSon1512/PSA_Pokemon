@@ -22,6 +22,7 @@ export default defineConfig({
       'app/.server/__tests__/profile-schema.test.ts',
       'app/.server/__tests__/user-rules.test.ts',
       'app/.server/__tests__/content-settings.test.ts',
+      'app/.server/__tests__/upload-guards.test.ts',
       'app/lib/__tests__/**/*.test.ts',
     ],
   },

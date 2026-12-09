@@ -25,9 +25,10 @@ import {
   userMysteryCards,
   users,
 } from '~/models';
+import { batchGuard } from '../batch-guard';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import { ensureUniqueSlug, makeSlug } from './_helpers';
-import { recordAuditLog } from './audit-log.service';
+import { recordAuditLog, recordAuditLogs } from './audit-log.service';
 import { buildLedgerOps, getWalletBalance, mapWalletDbError } from './wallet.service';
 
 type Db = DrizzleD1Database<any>;
@@ -552,6 +553,7 @@ async function cancelDeliveryInternal(
 ) {
   const now = new Date();
   const ops: any[] = [
+    batchGuard(db, 'DELIVERY_CHANGED', sql`SELECT 1 FROM delivery_requests WHERE id = ${req.id} AND status = ${req.status}`),
     db
       .update(deliveryRequests)
       .set({
@@ -914,16 +916,17 @@ export async function adminUpdatePack(db: Db, id: string, rawInput: Partial<Pack
       : `Cập nhật túi mù "${updated.name}"`,
     metadata: { changes: Object.keys(patch).filter((k) => k !== 'updatedAt'), paused: paused.map((p) => p.id) },
   });
-  for (const p of paused) {
-    await recordAuditLog(db, {
+  await recordAuditLogs(
+    db,
+    paused.map((p) => ({
       actorId,
       action: 'mystery.pack_auto_paused',
       resource: 'mystery_packs',
       resourceId: p.id,
       summary: `Tự tắt túi mù "${p.name}" vì "${updated.name}" được mở bán (chỉ 1 đợt bán cùng lúc)`,
       metadata: { activatedPackId: id },
-    });
-  }
+    })),
+  );
   return { ...updated, pausedPacks: paused };
 }
 

@@ -15,6 +15,7 @@ import {
   walletTopups,
   walletTransactions,
 } from '~/models';
+import { batchGuard, isGuardError } from '../batch-guard';
 import { AuthorizationError, ConflictError, NotFoundError, ValidationError } from '../errors';
 import { recordAuditLog } from './audit-log.service';
 import { getDefaultPaymentAccount } from './payment-account.service';
@@ -84,6 +85,9 @@ export function mapWalletDbError(err: unknown): never {
   }
   if (msg.includes('TOPUP_ALREADY_FINALIZED')) {
     throw new ConflictError('Lệnh nạp này đã được xử lý trước đó.');
+  }
+  if (msg.includes('DELIVERY_CHANGED') || msg.includes('DELIVERY_ALREADY_CANCELLED')) {
+    throw new ConflictError('Đơn giao thẻ vừa được cập nhật. Vui lòng tải lại trang và thử lại.');
   }
   if (msg.includes('UNIQUE constraint failed') && msg.includes('wallet_transactions')) {
     throw new ConflictError('Giao dịch này đã được ghi nhận trước đó.');
@@ -522,6 +526,11 @@ export async function payOrderWithWallet(db: Db, userId: string, orderId: string
   const nextStatus = order.status === 'PENDING' ? 'CONFIRMED' : order.status;
   try {
     await db.batch([
+      batchGuard(
+        db,
+        'ORDER_CHANGED',
+        sql`SELECT 1 FROM orders WHERE id = ${order.id} AND status = ${order.status} AND payment_status = ${order.paymentStatus}`,
+      ),
       ...buildLedgerOps(db, {
         userId,
         type: 'SHOP_ORDER',
@@ -550,6 +559,9 @@ export async function payOrderWithWallet(db: Db, userId: string, orderId: string
       notify(db, userId, `Đã thanh toán đơn #${order.orderNumber}`, `Ví VCA đã trừ ${vnd(order.total)}.`, 'order', order.id, now),
     ] as any);
   } catch (err) {
+    if (isGuardError(err, 'ORDER_CHANGED') || isGuardError(err, 'ORDER_NOT_PAYABLE')) {
+      throw new ConflictError('Đơn hàng vừa được cập nhật. Vui lòng tải lại trang và thử lại.');
+    }
     mapWalletDbError(err);
   }
   return { success: true, balance: await getWalletBalance(db, userId) };
@@ -569,6 +581,11 @@ export async function payGradingFeeWithWallet(db: Db, userId: string, submission
   const now = new Date();
   try {
     await db.batch([
+      batchGuard(
+        db,
+        'GRADING_CHANGED',
+        sql`SELECT 1 FROM grading_submissions WHERE id = ${sub.id} AND status = ${sub.status} AND fee_paid = 0`,
+      ),
       ...buildLedgerOps(db, {
         userId,
         type: 'GRADING_FEE',
@@ -601,6 +618,9 @@ export async function payGradingFeeWithWallet(db: Db, userId: string, submission
       ),
     ] as any);
   } catch (err) {
+    if (isGuardError(err, 'GRADING_CHANGED')) {
+      throw new ConflictError('Hồ sơ vừa được cập nhật. Vui lòng tải lại trang và thử lại.');
+    }
     mapWalletDbError(err);
   }
   return { success: true, balance: await getWalletBalance(db, userId) };

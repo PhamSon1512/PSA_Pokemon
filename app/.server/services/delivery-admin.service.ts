@@ -18,6 +18,7 @@ import {
   userMysteryCards,
   users,
 } from '~/models';
+import { batchGuard } from '../batch-guard';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import { recordAuditLog } from './audit-log.service';
 import { buildLedgerOps, mapWalletDbError } from './wallet.service';
@@ -520,6 +521,7 @@ export async function adminCancelDelivery(db: Db, actor: Actor, id: string, reas
   if (req.status === 'CANCELLED') return { unchanged: true };
   const now = new Date();
   const ops: any[] = [
+    batchGuard(db, 'DELIVERY_CHANGED', sql`SELECT 1 FROM delivery_requests WHERE id = ${id} AND status = ${req.status}`),
     db
       .update(deliveryRequests)
       .set({ status: 'CANCELLED', cancelledReason: reason, cancelledAt: now, handledBy: actor.id, updatedAt: now })

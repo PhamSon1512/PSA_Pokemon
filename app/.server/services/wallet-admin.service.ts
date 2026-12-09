@@ -9,7 +9,7 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import { MANUAL_CREDIT_PREFIX } from '~/lib/wallet';
 import { notifications, paymentAccounts, users, walletTopups } from '~/models';
 import { AuthorizationError, NotFoundError, ValidationError } from '../errors';
-import { recordAuditLog } from './audit-log.service';
+import { recordAuditLog, recordAuditLogs } from './audit-log.service';
 import { approveTopup, getWalletConfig } from './wallet.service';
 
 type Db = DrizzleD1Database<any>;
@@ -205,8 +205,9 @@ export async function cancelTopupsAdmin(db: Db, actor: Actor, ids: string[], rea
       }),
     ),
   ] as any);
-  for (const t of open) {
-    await recordAuditLog(db, {
+  await recordAuditLogs(
+    db,
+    open.map((t) => ({
       actorId: actor.id,
       actorEmail: actor.email ?? null,
       action: 'wallet.topup_cancelled',
@@ -214,7 +215,7 @@ export async function cancelTopupsAdmin(db: Db, actor: Actor, ids: string[], rea
       resourceId: t.id,
       summary: `Hủy lệnh nạp ${t.code} (${vnd(t.amount)})${note ? `: ${note}` : ''}`,
       ip: actor.ip ?? null,
-    });
-  }
+    })),
+  );
   return { done: open.length, skipped: ids.length - open.length };
 }

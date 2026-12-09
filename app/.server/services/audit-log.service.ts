@@ -35,6 +35,32 @@ export async function recordAuditLog(db: DrizzleD1Database<any>, input: RecordAu
   }
 }
 
+/** Writes many entries in one D1 round trip (bulk actions). Non-blocking like recordAuditLog. */
+export async function recordAuditLogs(db: DrizzleD1Database<any>, inputs: RecordAuditLogInput[]) {
+  if (!inputs.length) return;
+  const now = new Date();
+  const rows = inputs.map((input) => ({
+    id: createId(),
+    actorId: input.actorId ?? null,
+    actorEmail: input.actorEmail ?? null,
+    action: input.action,
+    resource: input.resource,
+    resourceId: input.resourceId ?? null,
+    summary: input.summary,
+    metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+    ip: input.ip ?? null,
+    createdAt: now,
+  }));
+  // D1 allows 100 bound parameters per statement; 10 columns per row → at most 9 rows per INSERT.
+  const chunks: (typeof rows)[] = [];
+  for (let i = 0; i < rows.length; i += 9) chunks.push(rows.slice(i, i + 9));
+  try {
+    await db.batch(chunks.map((chunk) => db.insert(auditLogs).values(chunk)) as any);
+  } catch {
+    // Non-blocking audit logging
+  }
+}
+
 export async function listAuditLogs(db: DrizzleD1Database<any>, opts: ListOptions & { resource?: string; search?: string } = {}) {
   const limit = clampLimit(opts.limit);
   const conditions: any[] = [];

@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { EMPTY_SOCIAL, SOCIAL_KEYS } from '~/lib/general-settings';
 import { DEFAULT_CONTENT, parseContent } from '~/lib/site-content';
 import { settings } from '~/models';
+import { ValidationError } from '../errors';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -273,8 +274,33 @@ export async function getSiteSettings(db: DrizzleDb): Promise<SiteSettings> {
 /**
  * Bulk upsert settings from flat key-value record
  */
+const SETTING_PREFIXES = [
+  'site',
+  'footer',
+  'chat',
+  'grading',
+  'testimonials',
+  'features',
+  'content',
+  'wallet',
+  'mystery',
+  'social',
+  'payment',
+] as const;
+const SETTING_KEY_RE = new RegExp(`^(${SETTING_PREFIXES.join('|')})[.][a-zA-Z0-9_.-]{1,80}$`);
+const MAX_SETTING_VALUE = 100_000;
+
+/** Only known setting groups may be written, so a forged request can't plant arbitrary keys. */
+export function isAllowedSettingKey(key: string): boolean {
+  return SETTING_KEY_RE.test(key);
+}
+
 export async function updateSettingsMap(db: DrizzleDb, updates: Record<string, string | number | boolean>): Promise<void> {
   const entries = Object.entries(updates).filter(([, v]) => v !== undefined && v !== null);
+  const bad = entries.find(([k, v]) => !isAllowedSettingKey(k) || String(v).length > MAX_SETTING_VALUE);
+  if (bad) {
+    throw new ValidationError(`Khoá cấu hình không hợp lệ hoặc giá trị quá dài: ${bad[0].slice(0, 80)}`, 'VALIDATION_FAILED');
+  }
   for (const [key, value] of entries) {
     let group = 'general';
     if (key.startsWith('site.')) group = 'site';
@@ -287,6 +313,7 @@ export async function updateSettingsMap(db: DrizzleDb, updates: Record<string, s
     else if (key.startsWith('wallet.')) group = 'wallet';
     else if (key.startsWith('mystery.')) group = 'mystery';
     else if (key.startsWith('social.')) group = 'social';
+    else if (key.startsWith('payment.')) group = 'payment';
 
     await setSetting(db, key, String(value), group, true);
   }

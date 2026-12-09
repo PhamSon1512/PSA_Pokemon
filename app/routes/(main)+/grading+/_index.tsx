@@ -58,10 +58,12 @@ export default function IndexPage({ loaderData }: Route.ComponentProps) {
 
   const fetcher = useFetcher();
 
+  // Wait until typing pauses: one D1 query per search instead of one per keystroke.
   useEffect(() => {
-    if (searchCode.trim().length >= 2) {
-      fetcher.load(`/api/public/cards/search?q=${searchCode.trim()}`);
-    }
+    const q = searchCode.trim();
+    if (q.length < 2) return;
+    const t = setTimeout(() => fetcher.load(`/api/public/cards/search?q=${encodeURIComponent(q)}`), 300);
+    return () => clearTimeout(t);
   }, [searchCode]);
 
   const searchResults = (fetcher.data as any[]) || [];
@@ -141,7 +143,9 @@ export default function IndexPage({ loaderData }: Route.ComponentProps) {
                     className="flex cursor-pointer items-center gap-4 border-b border-gray-50 p-4 hover:bg-gray-50 dark:border-white/5 dark:hover:bg-white/5"
                   >
                     <div className="h-12 w-8 flex-shrink-0 overflow-hidden rounded bg-gray-100 dark:bg-black/50">
-                      {card.frontImage && <img src={card.frontImage} className="h-full w-full object-cover" />}
+                      {card.frontImage && (
+                        <img loading="lazy" decoding="async" alt="" src={card.frontImage} className="h-full w-full object-cover" />
+                      )}
                     </div>
                     <div>
                       <div className="text-sm font-bold text-gray-900 dark:text-white">#{card.certNumber}</div>
@@ -296,7 +300,13 @@ export default function IndexPage({ loaderData }: Route.ComponentProps) {
                       )}
                       <div className="flex h-full w-full flex-col overflow-hidden p-4">
                         {card.frontImage ? (
-                          <img src={card.frontImage} className="h-full w-full object-contain" alt={card.cardName} />
+                          <img
+                            loading="lazy"
+                            decoding="async"
+                            src={card.frontImage}
+                            className="h-full w-full object-contain"
+                            alt={card.cardName}
+                          />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center rounded-xl bg-gray-800 text-xs font-bold text-gray-400">
                             No Image
@@ -349,6 +359,8 @@ export default function IndexPage({ loaderData }: Route.ComponentProps) {
                   >
                     <div className="relative aspect-square overflow-hidden bg-gray-100 dark:bg-gray-800">
                       <img
+                        loading="lazy"
+                        decoding="async"
                         src={isProduct ? item.images?.[0] || item.image : item.frontImage}
                         alt={isProduct ? item.name : item.cardName}
                         className="h-full w-full object-cover transition-transform group-hover:scale-105"
@@ -391,7 +403,13 @@ export default function IndexPage({ loaderData }: Route.ComponentProps) {
                   <div className="flex items-center justify-between border-t pt-4 dark:border-white/10">
                     <div className="flex items-center gap-3">
                       {item.avatarUrl ? (
-                        <img src={item.avatarUrl} alt={item.name} className="size-10 rounded-full border object-cover" />
+                        <img
+                          loading="lazy"
+                          decoding="async"
+                          src={item.avatarUrl}
+                          alt={item.name}
+                          className="size-10 rounded-full border object-cover"
+                        />
                       ) : (
                         <div className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-full font-bold">
                           {item.name.charAt(0).toUpperCase()}

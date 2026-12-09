@@ -95,7 +95,13 @@ export default function GradedCardsPage({ loaderData }: Route.ComponentProps) {
                     )}
                     <div className="flex h-full w-full flex-col overflow-hidden p-4">
                       {card.frontImage ? (
-                        <img src={card.frontImage} className="h-full w-full object-contain" alt={card.cardName} />
+                        <img
+                          loading="lazy"
+                          decoding="async"
+                          src={card.frontImage}
+                          className="h-full w-full object-contain"
+                          alt={card.cardName}
+                        />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center rounded-xl bg-gray-800 text-xs font-bold text-gray-400">
                           No Image

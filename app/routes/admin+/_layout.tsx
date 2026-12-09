@@ -1,3 +1,4 @@
+import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import type { Route } from './+types/_layout';
 import type { ActionQueue } from '~/.server/services/dashboard.service';
 import { useState } from 'react';
@@ -104,6 +105,16 @@ const ALERTS: { key: BadgeKey; label: string; to: string; icon: typeof Bell }[] 
 ];
 
 // Layout loader only guards the layout itself; every child admin loader calls requireAdminSession too.
+/**
+ * Filtering, searching or paging inside one admin page only changes the page's own data:
+ * skip re-running the layout (session + menu + counters). Any form submit or page change still reloads it.
+ */
+export function shouldRevalidate({ currentUrl, nextUrl, formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  if (formMethod && formMethod.toUpperCase() !== 'GET') return defaultShouldRevalidate;
+  if (currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search) return false;
+  return defaultShouldRevalidate;
+}
+
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { user, headers } = await requireAdminSession(request, context);
   const db = getDb(context);

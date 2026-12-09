@@ -180,6 +180,7 @@ import {
 import { AuthorizationError, NotFoundError, ValidationError } from './errors';
 import { getFeatures } from './features';
 import { requireAuthSession, requireSuperadmin } from './guard';
+import { verifyImage } from './image-sniff';
 import { verifyJwt } from './jwt';
 import { enforce, ensurePolicies, normaliseResource } from './rbac';
 import { listAuditLogs, recordAuditLog } from './services/audit-log.service';
@@ -633,16 +634,17 @@ api.post('/auth/me/avatar', async (c) => {
   if (!(file instanceof File)) {
     return c.json({ error: { code: 'VALIDATION_FAILED', message: 'Vui lòng chọn một ảnh', field: 'avatar' } }, 400);
   }
-  const ext = AVATAR_TYPES[file.type];
-  if (!ext) {
-    return c.json({ error: { code: 'VALIDATION_FAILED', message: 'Chỉ nhận ảnh JPG, PNG hoặc WEBP', field: 'avatar' } }, 400);
-  }
   if (file.size > AVATAR_MAX_BYTES) {
     return c.json({ error: { code: 'VALIDATION_FAILED', message: 'Ảnh tối đa 2MB', field: 'avatar' } }, 400);
   }
+  const bytes = await file.arrayBuffer();
+  const image = verifyImage(bytes, Object.keys(AVATAR_TYPES));
+  if (!image) {
+    return c.json({ error: { code: 'VALIDATION_FAILED', message: 'Chỉ nhận ảnh JPG, PNG hoặc WEBP', field: 'avatar' } }, 400);
+  }
   const userId = c.get('userId');
-  const key = `avatars/${userId}-${Date.now().toString(36)}.${ext}`;
-  await c.env.STORAGE.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+  const key = `avatars/${userId}-${Date.now().toString(36)}.${image.ext}`;
+  await c.env.STORAGE.put(key, bytes, { httpMetadata: { contentType: image.type } });
   const base = getR2Url(c);
   if (!/^https?:\/\//i.test(base)) return c.json({ error: 'Storage URL is not configured' }, 500);
   return c.json({ url: `${base}/${key}` }, 201);
@@ -651,19 +653,20 @@ api.post('/auth/me/avatar', async (c) => {
 // ========================
 // PUBLIC CARDS
 // ========================
+// Registered before /public/cards/:certNumber, otherwise "search" is taken as a cert number.
+api.openapi(searchPublicCardsRoute, async (c) => {
+  const { q } = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const results = await searchCards(db, q);
+  return c.json(results, 200);
+});
+
 api.openapi(getPublicCardByCertRoute, async (c) => {
   const { certNumber } = c.req.valid('param');
   const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const card = await getCardByCertNumber(db, certNumber);
   if (!card) return c.json({ error: 'Not found' }, 404);
   return c.json(card, 200);
-});
-
-api.openapi(searchPublicCardsRoute, async (c) => {
-  const { q } = c.req.valid('query');
-  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
-  const results = await searchCards(db, q);
-  return c.json(results, 200);
 });
 
 // ========================

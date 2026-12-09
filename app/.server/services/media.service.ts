@@ -5,6 +5,7 @@ import { count, eq, inArray, isNull } from 'drizzle-orm';
 import { isAdminRole } from '~/lib/roles';
 import { media } from '~/models';
 import { AuthorizationError, NotFoundError, ValidationError } from '../errors';
+import { verifyImage } from '../image-sniff';
 
 export type { MediaItem, PaginatedMedia, UploadMediaInput };
 
@@ -75,12 +76,17 @@ export async function uploadMedia(
     throw new ValidationError('Dung lượng ảnh tối đa là 10MB.', 'VALIDATION_FAILED');
   }
 
-  const id = createId();
-  const ext = input.file.name.split('.').pop() ?? '';
-  const bucketKey = `media/${id}${ext ? '.' + ext : ''}`;
+  const bytes = await input.file.arrayBuffer();
+  const image = verifyImage(bytes, ALLOWED_MEDIA_TYPES);
+  if (!image) {
+    throw new ValidationError('Nội dung tệp không phải ảnh hợp lệ (JPG, PNG, WEBP, GIF, AVIF).', 'VALIDATION_FAILED');
+  }
 
-  await storage.put(bucketKey, await input.file.arrayBuffer(), {
-    httpMetadata: { contentType: input.file.type },
+  const id = createId();
+  const bucketKey = `media/${id}.${image.ext}`;
+
+  await storage.put(bucketKey, bytes, {
+    httpMetadata: { contentType: image.type },
     customMetadata: { originalName: input.file.name, uploadedBy: input.uploadedBy },
   });
 
@@ -88,7 +94,7 @@ export async function uploadMedia(
     .insert(media)
     .values({
       fileName: input.file.name,
-      mimeType: input.file.type,
+      mimeType: image.type,
       fileSize: input.file.size,
       bucketKey,
       title: input.title ?? input.file.name,
