@@ -487,6 +487,20 @@ api.use('/media/*', async (c, next) => {
   return requireApiAccess(c, next);
 });
 
+// R2 may not be bound yet (temporary deploy without storage): image endpoints answer 503 instead of crashing.
+const requireStorage = createMiddleware<Env>(async (c, next) => {
+  if (!(c.env as any).STORAGE) {
+    return c.json(
+      { error: { code: 'STORAGE_NOT_CONFIGURED', message: 'Chưa cấu hình kho lưu trữ ảnh (R2). Tạm thời chưa tải ảnh lên được.' } },
+      503,
+    );
+  }
+  return next();
+});
+api.use('/media', requireStorage);
+api.use('/media/*', requireStorage);
+api.post('/auth/me/avatar', requireStorage);
+
 api.openapi(authLoginRoute, async (c) => {
   const { email, password } = c.req.valid('json');
   const db = drizzle(c.env.DB, { schema, relations: schemaRelations });

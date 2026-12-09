@@ -6,7 +6,7 @@
   "scripts": {
     "build": "react-router build",
     "deploy": "npm run db:apply:remote && npm run build && wrangler deploy",
-    "prepare": "husky && npx gitnexus analyze",
+    "prepare": "husky",
     "dev": "react-router dev",
     "preview": "npm run build && vite preview",
     "release": "commit-and-tag-version",

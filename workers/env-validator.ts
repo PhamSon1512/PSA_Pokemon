@@ -11,7 +11,8 @@ const EnvSchema = z.object({
 
   // Cloudflare bindings — just verify they are truthy objects
   DB: z.any().refine(Boolean, { message: 'DB (D1 binding) is missing' }),
-  STORAGE: z.any().refine(Boolean, { message: 'STORAGE (R2 binding) is missing' }),
+  // R2 is optional for now: without it the site runs, image uploads answer 503 (see api.ts).
+  STORAGE: z.any().optional(),
 });
 
 // Module-level flag — persists across requests within the same isolate lifetime.
@@ -38,6 +39,10 @@ export function validateEnv(env: Cloudflare.Env): void {
   // HS256 secrets shorter than 32 chars can be brute-forced offline from any issued token.
   if (String((env as any).JWT_SECRET).length < 32) {
     console.warn('[Worker] JWT_SECRET is shorter than 32 characters — rotate it to a long random value.');
+  }
+
+  if (!(env as any).STORAGE) {
+    console.warn('[Worker] STORAGE (R2) is not bound — image uploads are disabled until R2 is configured.');
   }
 
   validated = true;

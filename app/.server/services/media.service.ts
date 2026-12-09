@@ -6,8 +6,6 @@ import { isAdminRole } from '~/lib/roles';
 import { media } from '~/models';
 import { AuthorizationError, NotFoundError, ValidationError } from '../errors';
 
-type R2Bucket = CloudflareBindings['STORAGE'];
-
 export type { MediaItem, PaginatedMedia, UploadMediaInput };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
