@@ -35,3 +35,17 @@ describe('isAllowedSettingKey', () => {
     expect(isAllowedSettingKey('site.' + 'x'.repeat(200))).toBe(false);
   });
 });
+
+describe('staffActionFor', () => {
+  it('maps page writes to the permission they need', async () => {
+    const { staffActionFor } = await import('../admin-access');
+    expect(staffActionFor('/admin/products', 'POST', 'delete')).toBe('delete');
+    expect(staffActionFor('/admin/products', 'POST', 'bulk-delete')).toBe('delete');
+    expect(staffActionFor('/admin/products', 'DELETE', null)).toBe('delete');
+    expect(staffActionFor('/admin/products/new', 'POST', 'save')).toBe('create');
+    expect(staffActionFor('/admin/blog', 'POST', 'create')).toBe('create');
+    expect(staffActionFor('/admin/orders', 'POST', 'status')).toBe('update');
+    expect(staffActionFor('/admin/wallet-topups', 'POST', 'approve')).toBe('update');
+    expect(staffActionFor('/admin/users', 'POST', 'undelete-note')).toBe('update');
+  });
+});

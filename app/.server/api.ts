@@ -184,7 +184,7 @@ import { verifyImage } from './image-sniff';
 import { verifyJwt } from './jwt';
 import { enforce, ensurePolicies, normaliseResource } from './rbac';
 import { listAuditLogs, recordAuditLog } from './services/audit-log.service';
-import { changeMyPassword, login, register, updateMyProfile } from './services/auth.service';
+import { changeMyPassword, login, refreshAccessToken, register, updateMyProfile } from './services/auth.service';
 import { createBadge, deleteBadge, getBadgeById, listBadges, updateBadge } from './services/badge.service';
 import { createCard, deleteCard, getCardByCertNumber, listAdminCards, searchCards, updateCard } from './services/card.service';
 import { createCategory, deleteCategory, getCategoryById, listCategories, updateCategory } from './services/category.service';
@@ -263,7 +263,7 @@ import {
   payOrderWithWallet,
   rejectTopup,
 } from './services/wallet.service';
-import { parseCookie, TOKEN_COOKIE } from './session';
+import { parseCookie, REFRESH_TOKEN_COOKIE, TOKEN_COOKIE } from './session';
 
 async function getUserIdFromCookie(c: any) {
   try {
@@ -384,11 +384,13 @@ const requireApiAccess = createMiddleware<Env>(async (c, next) => {
 });
 
 const requireAuthUser = createMiddleware<Env>(async (c, next) => {
-  const authHeader = c.req.header('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
+  // HttpOnly `token` cookie (browser), or Bearer for non-browser API clients.
+  const token =
+    parseCookie(c.req.header('cookie') ?? null, TOKEN_COOKIE) ??
+    (c.req.header('authorization')?.startsWith('Bearer ') ? c.req.header('authorization')!.slice(7) : undefined);
+  if (!token) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
-  const token = authHeader.slice(7);
   let payload: Awaited<ReturnType<typeof verifyJwt>>;
   try {
     payload = await verifyJwt(token, c.env.JWT_SECRET, 'access');
@@ -458,6 +460,7 @@ api.use('/auth/login', async (c, next) => {
   return next();
 });
 api.use('/auth/register', createAuthRateLimit('register'));
+api.use('/auth/refresh', createAuthRateLimit('refresh'));
 api.use('/admin/*', requireApiAccess);
 // Every successful admin write through the API leaves an audit entry (payment accounts, order payment,
 // settings, notifications, product deletes… had none). Written after the response, never blocks it.
@@ -567,18 +570,27 @@ api.openapi(authLoginRoute, async (c) => {
     const cookies = buildAuthCookies(result.token, result.refreshToken);
     cookies.forEach((cookieStr) => c.header('Set-Cookie', cookieStr, { append: true }));
 
-    return c.json(
-      {
-        token: result.token,
-        refreshToken: result.refreshToken,
-        user: result.user,
-      },
-      200,
-    );
+    // Tokens travel only in HttpOnly cookies, never in the body where page scripts could read them.
+    return c.json({ user: result.user }, 200);
   } catch (err: any) {
     console.error('LOGIN ERROR:', err);
     const { status, body } = toErrorResponse(err);
     return c.json(body, status as 500);
+  }
+});
+
+// Silent refresh for the browser client: rotates both HttpOnly cookies from the refresh cookie.
+api.post('/auth/refresh', async (c) => {
+  const refresh = parseCookie(c.req.header('cookie') ?? null, REFRESH_TOKEN_COOKIE);
+  if (!refresh) return c.json({ error: 'Unauthorized' }, 401);
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  try {
+    const tokens = await refreshAccessToken(db, c.env.JWT_SECRET, refresh);
+    const { buildAuthCookies } = await import('./session');
+    buildAuthCookies(tokens.token, tokens.refreshToken).forEach((cookieStr) => c.header('Set-Cookie', cookieStr, { append: true }));
+    return c.json({ success: true }, 200);
+  } catch {
+    return c.json({ error: 'Unauthorized' }, 401);
   }
 });
 

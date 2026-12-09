@@ -38,16 +38,32 @@ export function staffPrefixes(role: string): string[] {
 }
 
 /**
- * May a custom staff role use this admin page with this method? GET needs the module's "Xem";
- * any other method (page actions) needs at least one write permission in that module.
- * The dashboard (/admin) is open to every staff member. Policies must be loaded.
+ * Which permission a page write needs: deleting needs "Xoá", creating needs "Thêm",
+ * everything else (status changes, approve, edit, cancel…) needs "Sửa".
+ * `intent` is the form's `intent` field when the page posts one.
  */
-export function staffMayUse(role: string, path: string, method: string): boolean {
+export function staffActionFor(path: string, method: string, intent?: string | null): PermAction {
+  const m = method.toUpperCase();
+  const i = (intent ?? '').toLowerCase();
+  if (m === 'DELETE' || /(^|[-_])(delete|remove|destroy|purge|trash)([-_]|$)/.test(i)) return 'delete';
+  if (/(^|[-_])(create|add|new|duplicate|import)([-_]|$)/.test(i) || /\/new$/.test(path)) return 'create';
+  return 'update';
+}
+
+/**
+ * May a custom staff role use this admin page with this method? GET needs the module's "Xem";
+ * a write needs the specific permission from staffActionFor (falls back to "Sửa" when the
+ * module defines no separate create/delete permission). The dashboard (/admin) is read-only for staff.
+ * Policies must be loaded.
+ */
+export function staffMayUse(role: string, path: string, method: string, intent?: string | null): boolean {
   if (path === '/admin') return method === 'GET' || method === 'HEAD';
   const module = moduleForAdminPath(path);
   if (!module) return false;
   if (method === 'GET' || method === 'HEAD') return roleHasModuleAction(role, module, 'view');
-  return (['create', 'update', 'delete'] as PermAction[]).some((a) => roleHasModuleAction(role, module, a));
+  let action = staffActionFor(path, method, intent);
+  if (!module.actions[action]?.length) action = 'update';
+  return roleHasModuleAction(role, module, action);
 }
 
 export async function getAdminAccess(db: any, userId: string): Promise<AdminAccess> {

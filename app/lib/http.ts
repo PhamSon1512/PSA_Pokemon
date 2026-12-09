@@ -1,11 +1,9 @@
 import type { XiorRequestConfig } from 'xior';
-import Cookies from 'js-cookie';
 import { toast } from 'sonner';
 import xior from 'xior';
 import dedupePlugin from 'xior/plugins/dedupe';
 import errorCachePlugin from 'xior/plugins/error-cache';
 import throttlePlugin from 'xior/plugins/throttle';
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '~/lib/constants';
 
 // Extend XiorRequestConfig to support the `_retry` flag
 declare module 'xior' {
@@ -14,43 +12,22 @@ declare module 'xior' {
   }
 }
 
-// Track whether a token refresh is already in-flight to prevent parallel calls
-let isRefreshing = false;
-let pendingQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (err: unknown) => void;
-}> = [];
+// Auth lives in HttpOnly cookies the browser sends with every same-origin request:
+// this client never reads or attaches a token itself.
 
-/** Flush queued requests once a refresh attempt resolves or rejects */
-function flushQueue(token: string | null, err: unknown = null) {
-  pendingQueue.forEach(({ resolve, reject }) => {
-    if (token) resolve(token);
-    else reject(err);
-  });
-  pendingQueue = [];
-}
+// One refresh at a time; requests that hit 401 meanwhile wait for it.
+let refreshing: Promise<void> | null = null;
 
-/** Redirect to login and clear auth cookies */
+/** Clear the HttpOnly cookies server-side (JS cannot), then go to the login page. */
 function forceLogout() {
-  Cookies.remove(ACCESS_TOKEN_COOKIE);
-  Cookies.remove(REFRESH_TOKEN_COOKIE);
-  window.location.href = '/login';
+  fetch('/logout', { method: 'POST' })
+    .catch(() => {})
+    .finally(() => {
+      window.location.href = '/login';
+    });
 }
 
 export const http = xior.create();
-
-// ─── Request interceptor ──────────────────────────────────────────────────────
-// Dynamically attach the latest access token from the cookie on every request
-http.interceptors.request.use(
-  (config) => {
-    const token = Cookies.get(ACCESS_TOKEN_COOKIE);
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
 
 // ─── Response interceptor ─────────────────────────────────────────────────────
 http.interceptors.response.use(
@@ -64,58 +41,23 @@ http.interceptors.response.use(
     const requestUrl = originalRequest?.url ?? '';
     const isAuthEndpoint = AUTH_ENDPOINTS.some((ep) => requestUrl.includes(ep));
 
-    // Handle 401 — attempt silent token refresh (only once per request)
+    // 401 → silently rotate the cookies with the refresh cookie, then retry once.
     if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
-      // Note: refreshToken is HttpOnly — the browser sends it automatically as a cookie.
-      // We do NOT read it via js-cookie; we just hit the refresh endpoint and the server
-      // reads the httpOnly cookie from the request headers.
-
-      // If a refresh is already running, queue this request until it resolves
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          pendingQueue.push({
-            resolve: (token) => {
-              if (originalRequest.headers) {
-                originalRequest.headers.Authorization = `Bearer ${token}`;
-              }
-              resolve(http.request(originalRequest));
-            },
-            reject,
-          });
-        });
-      }
-
-      // Mark this request so we don't retry it again on the next 401
       originalRequest._retry = true;
-      isRefreshing = true;
-
       try {
-        // Call /api/auth/refresh — browser automatically includes the HttpOnly refreshToken cookie.
-        // No need to manually attach it; the server reads it from Cookie header.
-        const refreshClient = xior.create();
-        const res = await refreshClient.post<{ success: boolean; data: { token: string } }>('/api/auth/refresh', {});
-
-        const newToken = res.data.data.token;
-
-        // Persist the new access token so subsequent requests use it
-        Cookies.set(ACCESS_TOKEN_COOKIE, newToken, { sameSite: 'lax', expires: 1 });
-
-        flushQueue(newToken);
-
-        // Retry the original request with the fresh token
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        }
+        refreshing ??= xior
+          .create()
+          .post('/api/auth/refresh', {})
+          .then(() => undefined)
+          .finally(() => {
+            refreshing = null;
+          });
+        await refreshing;
         return http.request(originalRequest);
       } catch (refreshError) {
-        flushQueue(null, refreshError);
-
-        // Refresh token also expired / invalid → force logout
         toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
         forceLogout();
         return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
       }
     }
 

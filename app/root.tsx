@@ -4,6 +4,7 @@ import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useNProgress } from '~/hooks/use-nprogress';
+import { useNonce } from '~/lib/nonce';
 import appCss from './app.css?url';
 
 export const meta: Route.MetaFunction = () => [
@@ -30,6 +31,7 @@ export const links: Route.LinksFunction = () => [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  const nonce = useNonce();
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
@@ -40,14 +42,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         {/* ThemeProvider must wrap everything so next-themes can inject .dark class on <html> */}
-        <ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange nonce={nonce || undefined}>
           <TooltipProvider>
             {children}
             <Toaster richColors closeButton position="bottom-right" />
           </TooltipProvider>
         </ThemeProvider>
-        <ScrollRestoration />
-        <Scripts />
+        <ScrollRestoration nonce={nonce || undefined} />
+        <Scripts nonce={nonce || undefined} />
       </body>
     </html>
   );

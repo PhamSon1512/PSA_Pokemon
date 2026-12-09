@@ -34,7 +34,7 @@ export const UserPublicSchema = UserSelectSchema.omit({
 
 export const TokenResponseSchema = z.object({
   // Field name matches what auth.service.login() returns
-  token: z.string(),
+  token: z.string().optional(),
   refreshToken: z.string().optional(),
   user: UserPublicSchema,
 });

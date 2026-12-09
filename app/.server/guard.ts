@@ -203,11 +203,31 @@ export async function requireAdminSession(request: Request, context: AppLoadCont
   // Custom staff roles: only the sections their permissions cover (admin/superadmin unchanged).
   if (!isAdminRole(role)) {
     const path = adminPagePath(new URL(request.url).pathname);
-    if (path && !staffMayUse(role, path, request.method.toUpperCase())) {
+    const method = request.method.toUpperCase();
+    const intent = method === 'GET' || method === 'HEAD' ? null : await readIntent(request);
+    if (path && !staffMayUse(role, path, method, intent)) {
       throw redirect('/admin', result.headers ? { headers: result.headers } : undefined);
     }
   }
   return { ...result, user: { ...result.user, role } };
+}
+
+/** The `intent` field of a page action, read from a clone so the action can still read the body. */
+async function readIntent(request: Request): Promise<string | null> {
+  try {
+    const type = request.headers.get('Content-Type') ?? '';
+    if (type.includes('application/json')) {
+      const body = (await request.clone().json()) as { intent?: unknown };
+      return typeof body?.intent === 'string' ? body.intent : null;
+    }
+    if (type.includes('form')) {
+      const v = (await request.clone().formData()).get('intent');
+      return typeof v === 'string' ? v : null;
+    }
+  } catch {
+    // Unreadable body: treated as a plain update.
+  }
+  return null;
 }
 
 /**
