@@ -43,4 +43,15 @@ describe('buildTransferQr', () => {
     expect(buildTransferQr(acc, 100000, '').src).not.toContain('addInfo');
     expect(buildTransferQr(acc, 100000, 'VCA NAP1').src).toContain('addInfo=VCA%20NAP1');
   });
+  it('ngân hàng VietQR luôn sinh mã điền sẵn nội dung, kể cả khi admin đã tải ảnh QR', () => {
+    const r = buildTransferQr({ ...acc, qrImageUrl: '/api/media/files/qr.png' }, 250000, 'VCA NAP2');
+    expect(r.prefilled).toBe(true);
+    expect(r.src).toMatch(/^https:\/\/img\.vietqr\.io\/image\/MB-123-/);
+    expect(r.src).toContain('amount=250000');
+    expect(r.src).toContain('addInfo=VCA%20NAP2');
+  });
+  it('ngân hàng ngoài danh sách VietQR dùng ảnh admin tải lên', () => {
+    const r = buildTransferQr({ ...acc, bankCode: 'KHAC', qrImageUrl: '/api/media/files/qr.png' }, 250000, 'VCA NAP2');
+    expect(r).toEqual({ src: '/api/media/files/qr.png', prefilled: false });
+  });
 });

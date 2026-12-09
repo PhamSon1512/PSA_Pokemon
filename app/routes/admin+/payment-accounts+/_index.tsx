@@ -43,7 +43,7 @@ import { Switch } from '~/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
 import { cn } from '~/lib/utils';
 import { findBank, OTHER_BANK_CODE, toAccountHolderName, validatePaymentAccount, VN_BANKS } from '~/lib/vn-banks';
-import { formatVnd, validateWalletConfig } from '~/lib/wallet';
+import { buildTransferQr, formatVnd, validateWalletConfig } from '~/lib/wallet';
 
 type Account = {
   id: string;
@@ -389,7 +389,9 @@ function AccountsSection({ accounts, active, wallet }: { accounts: Account[]; ac
                           </TableCell>
                           <TableCell className="font-mono text-[13px] font-semibold tracking-wide">{a.accountNo}</TableCell>
                           <TableCell>
-                            {a.qrImageUrl ? (
+                            {findBank(a.bankCode) ? (
+                              <StatusBadge status="VIETQR" label="VietQR tự sinh" tone="success" />
+                            ) : a.qrImageUrl ? (
                               <img
                                 src={a.qrImageUrl}
                                 alt={`QR ${a.bankName}`}
@@ -515,11 +517,13 @@ function CustomerTransferPreview({
       </div>
     );
   const sample = `${(wallet.topupPrefix || 'VCA').toUpperCase()} NAP8K2P1QX`;
+  const previewQr =
+    findBank(account.bankCode) || account.qrImageUrl ? buildTransferQr(account, 100_000, required ? sample : '') : null;
   return (
     <div className="rounded-2xl bg-[#f7f8fb] p-3 text-[12px] dark:bg-white/[0.03]">
       <div className="mx-auto mb-3 w-fit rounded-xl bg-white p-2 shadow-xs">
-        {account.qrImageUrl ? (
-          <img src={account.qrImageUrl} alt="Mã QR khách sẽ quét" className="h-36 w-36 object-contain" />
+        {previewQr ? (
+          <img src={previewQr.src} alt="Mã QR khách sẽ quét" className="h-36 w-36 object-contain" />
         ) : (
           <div className="grid h-36 w-36 place-items-center text-center text-[11px] text-amber-700">
             <span>
@@ -775,8 +779,8 @@ function AccountDialog({
               })}
             </div>
             <div>
-              <FieldLabel htmlFor="pa-qrImageUrl" required>
-                Ảnh mã QR
+              <FieldLabel htmlFor="pa-qrImageUrl" required={v.bankCode === OTHER_BANK_CODE}>
+                Ảnh mã QR {v.bankCode !== OTHER_BANK_CODE && '(không bắt buộc)'}
               </FieldLabel>
               <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
                 <ImageDropzone
@@ -791,10 +795,18 @@ function AccountDialog({
                 />
                 <div className="text-[12px] leading-relaxed text-[#7a8196]">
                   {shown.qrImageUrl ? <FieldError>{shown.qrImageUrl}</FieldError> : null}
-                  <p>
-                    Khách quét ảnh này để chuyển khoản. Mở app ngân hàng → “Mã QR nhận tiền” → lưu ảnh, rồi kéo thả hoặc dán
-                    (Ctrl+V) vào ô bên cạnh.
-                  </p>
+                  {v.bankCode === OTHER_BANK_CODE ? (
+                    <p>
+                      Ngân hàng ngoài danh sách VietQR: khách quét ảnh này để chuyển khoản và phải tự gõ nội dung. Mở app ngân hàng
+                      → “Mã QR nhận tiền” → lưu ảnh, rồi kéo thả hoặc dán (Ctrl+V) vào ô bên cạnh.
+                    </p>
+                  ) : (
+                    <p>
+                      <strong className="text-vca-950 font-semibold dark:text-white">Không cần tải ảnh.</strong> Hệ thống tự sinh mã
+                      VietQR cho từng lệnh nạp từ ngân hàng, số tài khoản và tên chủ tài khoản ở trên. Khách quét bằng app ngân hàng
+                      bất kỳ sẽ ra đúng tài khoản này, số tiền và nội dung chuyển khoản điền sẵn.
+                    </p>
+                  )}
                   {account?.qrImageUrl && <p className="mt-2">Không đổi ảnh thì giữ nguyên ảnh cũ.</p>}
                 </div>
               </div>

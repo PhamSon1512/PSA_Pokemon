@@ -108,7 +108,7 @@ export function TopupDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
-      <DialogContent className="max-h-[92vh] gap-0 overflow-y-auto p-0 sm:max-w-[480px]">
+      <DialogContent className="max-h-[92vh] gap-0 overflow-y-auto p-0 sm:max-w-[520px]">
         {/* Header: title + 2-step progress */}
         <div className="border-line bg-background sticky top-0 z-10 border-b px-6 pt-6 pb-5 dark:bg-[#111a2d]">
           <DialogHeader className="text-left">
@@ -231,11 +231,14 @@ export function TopupDialog({
         ) : (
           <div className="space-y-4 px-6 py-5">
             {qr && (
-              <div className="flex flex-col items-center rounded-2xl bg-[#f7f8fb] p-4 dark:bg-white/[0.03]">
-                <div className="rounded-xl bg-white p-2 shadow-[0_6px_20px_-10px_rgba(13,33,73,0.35)]">
-                  <img src={qr.src} alt="Mã VietQR chuyển khoản" className="h-52 w-52 object-contain" />
+              <div className="flex flex-col items-center rounded-2xl bg-[#f7f8fb] p-3 sm:p-4 dark:bg-white/[0.03]">
+                <div className="w-full max-w-[340px] rounded-2xl bg-white p-2.5 shadow-[0_10px_30px_-12px_rgba(13,33,73,0.4)]">
+                  <img src={qr.src} alt="Mã VietQR chuyển khoản" className="aspect-square w-full object-contain" />
                 </div>
-                <p className="mt-3 text-[12px] text-[#7a8196]">Mở app ngân hàng → Quét mã QR</p>
+                <p className="mt-3 text-[12.5px] text-[#7a8196]">
+                  Mở app ngân hàng → Quét mã QR
+                  {qr.prefilled && ' · số tiền và nội dung tự điền sẵn'}
+                </p>
                 {!qr.prefilled && contentRequired && (
                   <p className="mt-2 text-center text-[12px] font-semibold text-amber-700">
                     Mã này không điền sẵn nội dung, hãy nhập đúng nội dung chuyển khoản bên dưới.

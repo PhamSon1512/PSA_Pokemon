@@ -1,4 +1,5 @@
 import type { StatusTone } from '~/components/ui/status-badge';
+import { findBank, OTHER_BANK_CODE } from '~/lib/vn-banks';
 
 /** Shared client-side helpers for the VCA wallet UI. */
 
@@ -34,11 +35,17 @@ export interface PaymentAccountLike {
  * QR source for a transfer. An admin-uploaded QR image wins (customer must type the content manually);
  * otherwise a VietQR image with amount + transfer content pre-filled.
  */
+/**
+ * QR the customer scans. For a bank on the VietQR list we always generate it (img.vietqr.io): the bank
+ * app then fills in amount and transfer content, so the admin can tell who paid. An uploaded image is
+ * only the fallback for banks VietQR cannot address ("Ngân hàng khác").
+ */
 export function buildTransferQr(account: PaymentAccountLike, amount: number, content: string) {
-  if (account.qrImageUrl) return { src: account.qrImageUrl, prefilled: false };
+  const vietQr = findBank(account.bankCode) && account.bankCode !== OTHER_BANK_CODE;
+  if (!vietQr && account.qrImageUrl) return { src: account.qrImageUrl, prefilled: false };
   const info = content ? `&addInfo=${encodeURIComponent(content)}` : '';
   const src =
-    `https://img.vietqr.io/image/${encodeURIComponent(account.bankCode)}-${encodeURIComponent(account.accountNo)}-compact2.png` +
+    `https://img.vietqr.io/image/${encodeURIComponent(account.bankCode)}-${encodeURIComponent(account.accountNo)}-compact.png` +
     `?amount=${Math.floor(amount)}${info}&accountName=${encodeURIComponent(account.accountName)}`;
   return { src, prefilled: true };
 }

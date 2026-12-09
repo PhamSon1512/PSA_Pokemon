@@ -25,10 +25,14 @@ describe('validatePaymentAccount', () => {
     expect(r.errors).toEqual({});
     expect(r.value.bankName).toBe(findBank('MB')!.name);
   });
-  it('bắt buộc ảnh QR', () => {
-    expect(validatePaymentAccount({ ...OK, qrImageUrl: '' }).errors.qrImageUrl).toBeTruthy();
-    expect(validatePaymentAccount({ ...OK, qrImageUrl: null }).errors.qrImageUrl).toBeTruthy();
+  it('ngân hàng VietQR: ảnh QR không bắt buộc, nhưng nếu có thì phải hợp lệ', () => {
+    expect(validatePaymentAccount({ ...OK, qrImageUrl: '' }).errors).toEqual({});
+    expect(validatePaymentAccount({ ...OK, qrImageUrl: null }).errors).toEqual({});
     expect(validatePaymentAccount({ ...OK, qrImageUrl: 'javascript:alert(1)' }).errors.qrImageUrl).toBeTruthy();
+  });
+  it('ngân hàng khác: bắt buộc ảnh QR', () => {
+    const other = { ...OK, bankCode: OTHER_BANK_CODE, bankName: 'Ngân hàng ABC' };
+    expect(validatePaymentAccount({ ...other, qrImageUrl: '' }).errors.qrImageUrl).toBeTruthy();
   });
   it('ngân hàng khác: phải nhập tên', () => {
     expect(validatePaymentAccount({ ...OK, bankCode: OTHER_BANK_CODE, bankName: ' ' }).errors.bankName).toBeTruthy();

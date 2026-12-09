@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { CheckCircle2, Loader2, MailCheck, RotateCw } from 'lucide-react';
+import { CheckCircle2, Loader2, MailCheck, MailWarning, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import xior from 'xior';
 import { AuthShell } from '~/components/auth/AuthShell';
@@ -314,8 +314,19 @@ export default function VerifyEmailPage() {
           </button>
         )}
       </div>
+      <div
+        role="note"
+        className="mt-3 flex gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 text-left text-[13px] leading-relaxed text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100"
+      >
+        <MailWarning className="mt-0.5 h-4.5 w-4.5 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
+        <p>
+          <strong className="font-bold">Không thấy email?</strong> Hãy kiểm tra thư mục{' '}
+          <strong className="font-bold">Spam / Thư rác</strong> hoặc <strong className="font-bold">Quảng cáo</strong>, tìm người gửi{' '}
+          <strong className="font-bold">“VCA TCG”</strong>. Nếu thấy, bấm “Không phải thư rác” để lần sau mail vào thẳng hộp thư.
+        </p>
+      </div>
       <p className="mt-2 text-[12.5px] leading-relaxed text-[#7a8196] dark:text-[#98a3bd]">
-        Không thấy email? Xem thư mục Spam hoặc Quảng cáo, tìm người gửi “VCA TCG”.{' '}
+        Nhập sai email?{' '}
         <button
           type="button"
           onClick={() => {

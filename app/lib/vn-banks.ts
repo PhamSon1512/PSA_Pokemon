@@ -521,7 +521,7 @@ function isSafeImage(v: string) {
   return (v.startsWith('/') && !v.startsWith('//')) || /^https?:\/\/[^\s]+$/i.test(v);
 }
 
-/** Shared by the add/edit dialog and the server action. QR image is required on create and edit. */
+/** Shared by the add/edit dialog and the server action. A QR image is required only for "Ngân hàng khác". */
 export function validatePaymentAccount(input: PaymentAccountInput): {
   value: { bankCode: string; bankName: string; accountNo: string; accountName: string; qrImageUrl: string; note: string | null };
   errors: PaymentAccountErrors;
@@ -550,9 +550,12 @@ export function validatePaymentAccount(input: PaymentAccountInput): {
   if (accountName.length < 2) errors.accountName = 'Nhập tên chủ tài khoản đúng như trên ngân hàng (VD: NGUYEN VAN A)';
   else if (accountName.length > 60) errors.accountName = 'Tên chủ tài khoản tối đa 60 ký tự';
 
+  // Banks on the VietQR list get a generated code (amount and transfer content filled in), so an
+  // uploaded image is only needed for "Ngân hàng khác".
   const qr = String(input.qrImageUrl ?? '').trim();
-  if (!qr) errors.qrImageUrl = 'Tải lên ảnh mã QR của tài khoản (chụp từ app ngân hàng)';
-  else if (!isSafeImage(qr) || qr.length > 500) errors.qrImageUrl = 'Ảnh QR không hợp lệ, vui lòng tải lại';
+  if (!qr) {
+    if (code === OTHER_BANK_CODE) errors.qrImageUrl = 'Ngân hàng ngoài danh sách VietQR: tải lên ảnh mã QR nhận tiền';
+  } else if (!isSafeImage(qr) || qr.length > 500) errors.qrImageUrl = 'Ảnh QR không hợp lệ, vui lòng tải lại';
 
   const note = String(input.note ?? '').trim();
   if (note.length > 120) errors.note = 'Ghi chú tối đa 120 ký tự';
