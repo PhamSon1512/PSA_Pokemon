@@ -29,6 +29,8 @@
     // Canonical site address for links and the logo in emails.
     "SITE_URL": "https://vcatcg.com",
   },
+  // Served only on vcatcg.com: the old *.workers.dev address stays off.
+  "workers_dev": false,
   // Custom domains (zone vcatcg.com on Cloudflare). Kept here so every deploy keeps them attached.
   "routes": [
     { "pattern": "vcatcg.com", "custom_domain": true },
