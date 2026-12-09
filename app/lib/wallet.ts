@@ -89,3 +89,6 @@ export function validateWalletConfig(input: WalletConfigInput): { updates: Recor
     },
   };
 }
+
+/** Transfer-content prefix that marks a credit entered by an admin (no bank transfer to match). */
+export const MANUAL_CREDIT_PREFIX = 'ADMIN';

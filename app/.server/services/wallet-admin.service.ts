@@ -6,6 +6,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { createId } from '@paralleldrive/cuid2';
 import { and, count, eq, gte, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
+import { MANUAL_CREDIT_PREFIX } from '~/lib/wallet';
 import { notifications, paymentAccounts, users, walletTopups } from '~/models';
 import { NotFoundError, ValidationError } from '../errors';
 import { recordAuditLog } from './audit-log.service';
@@ -16,8 +17,8 @@ type Actor = { id: string; email?: string | null; ip?: string | null };
 
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')} ₫`;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-/** Transfer-content prefix that marks a credit entered by an admin (no bank transfer to match). */
-export const MANUAL_CREDIT_PREFIX = 'ADMIN';
+
+export { MANUAL_CREDIT_PREFIX };
 
 function genCode() {
   const bytes = new Uint8Array(7);
