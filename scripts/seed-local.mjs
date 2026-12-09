@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Local demo data for VCA TCG (mystery packs, wallets, deliveries, blog, testimonials).
+ * Local demo data for VCA TCG (mystery packs, wallets, deliveries, shop orders, blog, testimonials).
  *
- *   node scripts/seed-local.mjs          # or: npm run seed:local
+ *   node scripts/seed-local.mjs            # or: npm run seed:local
+ *   node scripts/seed-local.mjs --staging  # same demo data on the REMOTE D1 (demo/staging only)
  *
- * - LOCAL ONLY: refuses --remote so it can never touch production.
+ * - Local by default; plain --remote is refused. --staging is the explicit opt-in for a demo site.
  * - Re-runnable: every row it owns has an id starting with "seed_" and is
  *   wiped before being written again. It also clears leftovers from the E2E
  *   scripts (users *.e2e*@example.test, packs named "E2E Pack …").
@@ -24,10 +25,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-if (process.argv.includes('--remote')) {
-  console.error('seed-local chỉ dành cho database local. Không chạy với --remote.');
+// --staging: write the same demo data to the REMOTE D1 (staging/demo only — never a live shop).
+const STAGING = process.argv.includes('--staging');
+if (process.argv.includes('--remote') && !STAGING) {
+  console.error('seed-local không nhận --remote. Muốn đưa dữ liệu demo lên D1 remote (staging) thì dùng --staging.');
   process.exit(1);
 }
+const TARGET = STAGING ? '--remote --yes' : '--local';
 
 const PASSWORD = 'Test@12345';
 const IMG = (n) => `https://images.pokemontcg.io/sv3pt5/${n}_hires.png`;
@@ -52,7 +56,7 @@ const hash = (pass) => {
   const salt = randomBytes(16);
   return `${salt.toString('hex')}:${pbkdf2Sync(pass, salt, 100_000, 32, 'sha256').toString('hex')}`;
 };
-const ADMIN = "(SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1)";
+const ADMIN = "(SELECT id FROM users WHERE role IN ('admin', 'superadmin') ORDER BY created_at LIMIT 1)";
 let seq = 0;
 const id = (prefix) => `seed_${prefix}_${String(++seq).padStart(4, '0')}`;
 
@@ -71,18 +75,22 @@ const cleanup = [
   `DELETE FROM wallet_topups WHERE user_id IN (${E2E_USERS});`,
   `DELETE FROM notifications WHERE user_id IN (${E2E_USERS});`,
   // our own rows
-  "DELETE FROM delivery_request_items WHERE id LIKE 'seed_%';",
-  "DELETE FROM delivery_requests WHERE id LIKE 'seed_%';",
-  "DELETE FROM user_mystery_cards WHERE id LIKE 'seed_%';",
-  "DELETE FROM mystery_pulls WHERE id LIKE 'seed_%';",
+  // Rows of the demo accounts go too, even ones made by clicking around (their ids are not seed_*).
+  "DELETE FROM delivery_request_items WHERE id LIKE 'seed_%' OR request_id IN (SELECT id FROM delivery_requests WHERE user_id LIKE 'seed_%');",
+  "DELETE FROM delivery_requests WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%';",
+  "DELETE FROM user_mystery_cards WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%';",
+  "DELETE FROM mystery_pulls WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%';",
   "DELETE FROM wallet_transactions WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%';",
-  "DELETE FROM wallet_topups WHERE id LIKE 'seed_%';",
+  "DELETE FROM wallet_topups WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%';",
   // Packs/cards a real (non-seed) account already pulled from stay; they are refreshed by upsert below.
   "DELETE FROM mystery_pack_cards WHERE id LIKE 'seed_%' AND id NOT IN (SELECT pack_card_id FROM mystery_pulls WHERE pack_card_id IS NOT NULL UNION SELECT pack_card_id FROM user_mystery_cards WHERE pack_card_id IS NOT NULL);",
   "DELETE FROM mystery_packs WHERE id LIKE 'seed_%' AND id NOT IN (SELECT pack_id FROM mystery_pulls UNION SELECT pack_id FROM user_mystery_cards);",
-  "DELETE FROM notifications WHERE id LIKE 'seed_%';",
+  "DELETE FROM notifications WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%';",
   "DELETE FROM posts WHERE id LIKE 'seed_%';",
   "DELETE FROM testimonials WHERE id LIKE 'seed_%';",
+  "DELETE FROM order_events WHERE order_id IN (SELECT id FROM orders WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%');",
+  "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%');",
+  "DELETE FROM orders WHERE id LIKE 'seed_%' OR user_id LIKE 'seed_%';",
   "DELETE FROM users WHERE id LIKE 'seed_%';",
 ];
 
@@ -216,7 +224,8 @@ PACKS.forEach((p, pi) => {
     remaining_stock: p.total,
     opened_count: 0,
     max_per_open: p.max,
-    status: p.status,
+    // Pulls may only be written against an ACTIVE pack (DB trigger); the real status is set after the history.
+    status: 'ACTIVE',
     is_featured: p.featured,
     sort_order: pi,
     created_by: null,
@@ -434,6 +443,88 @@ for (const p of Object.values(packState)) {
 sql.push("UPDATE mystery_packs SET is_featured = 0 WHERE id <> 'seed_pack_xmas' AND is_featured = 1;");
 for (const u of USERS) sql.push(`UPDATE users SET wallet_balance = ${balance[u.key]} WHERE id = ${q(uid[u.key])};`);
 
+// Pack history is written: put each pack in its real status (only one pack is on sale at a time).
+PACKS.forEach((p) => sql.push(`UPDATE mystery_packs SET status = ${q(p.status)} WHERE id = ${q(p.id)};`));
+
+/* ── shop orders ─────────────────────────────────────────────────────────── */
+// Products come from the catalog (seed-store / admin); an order is skipped when its product is missing.
+const PRODUCTS = {
+  charizard: ['prd_charizard_151_sar', 'Charizard ex #201/165 — Pokémon 151 Special Illustration Rare (PSA 10)', 8900000],
+  umbreon: ['prd_umbreon_vmax_alt', 'Umbreon VMAX #215/203 — Evolving Skies Alternate Art (PSA 10)', 28500000],
+  pikachu: ['prd_pikachu_van_gogh', 'Pikachu with Grey Felt Hat #085 — Bảo tàng Van Gogh Promo (PSA 10)', 7200000],
+  vault: ['prd_mystery_vault_gold', 'CardVault Gold Mystery Bag — Đảm bảo 1 Thẻ Graded PSA 9–10', 1950000],
+  box151: ['prd_sv2a_151_box_jp', 'Booster Box Pokémon Card 151 (SV2a) — Tiếng Nhật Nguyên Seal', 2650000],
+  acrylic: ['prd_acrylic_slab_case', 'Hộp Acrylic Nam Châm Chống UV Cho Slab PSA / CardVault', 290000],
+};
+const FLOW = ['PENDING', 'CONFIRMED', 'PACKING', 'SHIPPED', 'DELIVERED'];
+// [user, items [[product, qty]], final status, payment method, payment status, days ago, extra]
+const ORDERS = [
+  ['minh', [['charizard', 1], ['acrylic', 2]], 'DELIVERED', 'bank_transfer', 'PAID', 26, { tracking: 'GHN8821037VN' }],
+  ['bao', [['box151', 1]], 'DELIVERED', 'cod', 'PAID', 21, { tracking: 'SPX0451922VN' }],
+  ['huy', [['umbreon', 1]], 'SHIPPED', 'bank_transfer', 'PAID', 6, { tracking: 'GHN8830514VN' }],
+  ['linh', [['vault', 2], ['acrylic', 1]], 'PACKING', 'bank_transfer', 'PAID', 3, {}],
+  ['ha', [['pikachu', 1]], 'CONFIRMED', 'cod', 'UNPAID', 2, {}],
+  ['minh', [['box151', 2]], 'PENDING', 'bank_transfer', 'AWAITING_VERIFY', 0.4, {}],
+  ['bao', [['vault', 1]], 'PENDING', 'cod', 'UNPAID', 0.15, { note: 'Giao giờ hành chính giúp mình' }],
+  ['huy', [['acrylic', 4]], 'CANCELLED', 'cod', 'UNPAID', 12, { reason: 'Khách đổi ý, đặt nhầm số lượng' }],
+  ['linh', [['charizard', 1]], 'RETURNED', 'bank_transfer', 'REFUNDED', 18, { tracking: 'GHN8790023VN', reason: 'Slab nứt góc khi nhận, đã hoàn tiền' }],
+  ['ha', [['vault', 1], ['box151', 1]], 'DELIVERED', 'cash', 'PAID', 9, {}],
+];
+const userInfo = Object.fromEntries(USERS.map((u) => [u.key, u]));
+ORDERS.forEach(([user, items, status, method, payStatus, days, extra], i) => {
+  const u = userInfo[user];
+  const oid = `seed_order_${String(i + 1).padStart(2, '0')}`;
+  const created = Math.floor(NOW - days * DAY);
+  const subtotal = items.reduce((t, [k, n]) => t + PRODUCTS[k][2] * n, 0);
+  const shipping = subtotal >= 2000000 ? 0 : 30000;
+  const d = new Date(created * 1000);
+  const ymd = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+  const paid = payStatus === 'PAID' || payStatus === 'REFUNDED';
+  insert('orders', {
+    id: oid,
+    order_number: `CV-${ymd}-${String(81000 + i * 137).padStart(5, '0')}`,
+    user_id: uid[user],
+    customer_name: u.name,
+    customer_email: u.email,
+    customer_phone: u.phone,
+    address: u.addr,
+    note: extra.note ?? null,
+    subtotal,
+    discount: 0,
+    shipping,
+    total: subtotal + shipping,
+    status,
+    payment_method: method,
+    payment_status: payStatus,
+    paid_at: paid ? created + 3600 : null,
+    payment_verified_at: paid && method === 'bank_transfer' ? created + 3600 : null,
+    tracking_code: extra.tracking ?? null,
+    cancelled_reason: status === 'CANCELLED' ? extra.reason : null,
+    cancelled_at: status === 'CANCELLED' ? created + 7200 : null,
+    created_at: created,
+  });
+  items.forEach(([k, n], j) => {
+    const [pid, name, price] = PRODUCTS[k];
+    sql.push(
+      `INSERT INTO order_items (id, order_id, product_id, product_name, price, quantity, snapshot_price) SELECT ${q(`${oid}_i${j + 1}`)}, ${q(oid)}, id, ${q(name)}, ${price}, ${n}, ${price} FROM products WHERE id = ${q(pid)};`,
+    );
+  });
+  // Timeline: created, then one step per status change, spread over the order's age.
+  const steps = status === 'CANCELLED' ? ['CANCELLED'] : status === 'RETURNED' ? [...FLOW.slice(1), 'RETURNED'] : FLOW.slice(1, FLOW.indexOf(status) + 1);
+  const span = Math.max(1800, Math.floor((NOW - created) * 0.8));
+  sql.push(`INSERT INTO order_events (id, order_id, event_type, to_status, note, actor_id, created_at) VALUES (${q(`${oid}_e0`)}, ${q(oid)}, 'created', 'PENDING', 'Khách đặt hàng trên web', NULL, ${created});`);
+  let prev = 'PENDING';
+  steps.forEach((st, k) => {
+    const at = created + Math.floor((span * (k + 1)) / (steps.length + 1));
+    const type = st === 'CANCELLED' ? 'cancelled' : 'status_changed';
+    const note = st === 'CANCELLED' || st === 'RETURNED' ? extra.reason : null;
+    sql.push(
+      `INSERT INTO order_events (id, order_id, event_type, from_status, to_status, note, actor_id, created_at) VALUES (${q(`${oid}_e${k + 1}`)}, ${q(oid)}, ${q(type)}, ${q(prev)}, ${q(st)}, ${q(note)}, ${ADMIN}, ${at});`,
+    );
+    prev = st;
+  });
+});
+
 /* ── blog + testimonials ─────────────────────────────────────────────────── */
 const POSTS = [
   {
@@ -500,7 +591,12 @@ const dir = mkdtempSync(join(tmpdir(), 'vca-seed-'));
 const run = (name, statements) => {
   const file = join(dir, `${name}.sql`);
   writeFileSync(file, statements.join('\n'), 'utf8');
-  execSync(`npx wrangler d1 execute DB --local --file="${file}"`, { stdio: ['ignore', 'ignore', 'pipe'] });
+  try {
+    execSync(`npx wrangler d1 execute DB ${TARGET} --file="${file}"`, { stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (err) {
+    const detail = /ERROR.*?\[0m\s*\S*?(\S[^\n]*)/.exec(err.stderr?.toString() ?? '')?.[1] ?? err.message;
+    throw new Error(`bước "${name}": ${detail.replace(/\x1b\[[0-9;]*m/g, '')}`);
+  }
 };
 try {
   // E2E users are removed separately: if some other table still points at them, the seed itself still goes through.
@@ -512,7 +608,7 @@ try {
   }
   run('seed', sql);
 } catch (err) {
-  console.error('Seed thất bại:', err.stderr?.toString() || err.message);
+  console.error('Seed thất bại:', err.message);
   process.exitCode = 1;
 } finally {
   rmSync(dir, { recursive: true, force: true });
