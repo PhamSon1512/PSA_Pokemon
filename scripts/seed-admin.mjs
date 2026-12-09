@@ -36,6 +36,7 @@ program
   .option('-r, --remote', 'Target remote D1 (production)', false)
   .option('-e, --email <email>', 'Admin email (or set SEED_EMAIL env)', process.env.SEED_EMAIL)
   .option('-p, --password <password>', 'Admin password (or set SEED_PASSWORD env)', process.env.SEED_PASSWORD)
+  .option('--phone <phone>', 'Admin phone (unique). Default: a generated 09xxxxxxxx number')
   .option('-d, --db <name>', 'D1 database name', readWranglerDbName())
   .option('-y, --yes', 'Skip confirmation when user already exists — force overwrite', false)
   .parse();
@@ -46,6 +47,8 @@ const IS_REMOTE = opts.remote;
 let ADMIN_EMAIL = opts.email;
 const DB_NAME = opts.db;
 const FORCE_YES = opts.yes;
+// users.phone is unique among active accounts: never reuse a fixed number for every admin.
+const ADMIN_PHONE = opts.phone || `09${String(Date.now()).slice(-8)}`;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -199,7 +202,7 @@ if (userExists) {
     `INSERT INTO users`,
     `  (id, email, password, first_name, last_name, full_name, name, phone, role, created_at)`,
     `VALUES`,
-    `  ('${sqlEscape(newId)}', '${sqlEscape(ADMIN_EMAIL)}', '${sqlEscape(passwordHash)}', 'System', 'Admin', 'System Admin', 'System Admin', '0123456789', 'admin', ${now});`,
+    `  ('${sqlEscape(newId)}', '${sqlEscape(ADMIN_EMAIL)}', '${sqlEscape(passwordHash)}', 'System', 'Admin', 'System Admin', 'System Admin', '${sqlEscape(ADMIN_PHONE)}', 'admin', ${now});`,
   ].join(' ');
 }
 

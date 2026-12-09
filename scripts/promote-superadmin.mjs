@@ -43,17 +43,19 @@ INSERT OR IGNORE INTO role_permissions (role_slug, permission_id, created_at)
 SELECT 'superadmin', id, unixepoch() FROM permissions WHERE resource = '*' AND action = '*' LIMIT 1;
 UPDATE users SET role = '${newRole}', refresh_token = NULL, updated_at = unixepoch()
 WHERE lower(email) = '${email}' AND deleted_at IS NULL;
-SELECT email, role FROM users WHERE lower(email) = '${email}' AND deleted_at IS NULL;
 `;
 
 const dir = mkdtempSync(join(tmpdir(), 'vca-promote-'));
 const file = join(dir, 'promote.sql');
 writeFileSync(file, sql);
-const out = execSync(`npx wrangler d1 execute DB ${remote ? '--remote' : '--local'} --file="${file}" --json`, {
-  encoding: 'utf8',
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
-const rows = JSON.parse(out).at(-1)?.results ?? [];
+const target = remote ? '--remote' : '--local';
+execSync(`npx wrangler d1 execute DB ${target} --file="${file}" --yes`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// Remote --file runs as an import and returns no SELECT rows, so read the result with a separate command.
+const out = execSync(
+  `npx wrangler d1 execute DB ${target} --json --command "SELECT email, role FROM users WHERE lower(email) = '${email}' AND deleted_at IS NULL"`,
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+);
+const rows = JSON.parse(out.slice(out.indexOf('['))).at(-1)?.results ?? [];
 if (!rows.length) {
   console.error(`✖ Không tìm thấy tài khoản đang hoạt động với email ${email}`);
   process.exit(1);
