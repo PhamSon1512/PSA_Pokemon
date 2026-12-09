@@ -8,6 +8,7 @@ import {
   Gift,
   History,
   LayoutDashboard,
+  LogIn,
   LogOut,
   Menu,
   Package,
@@ -15,6 +16,7 @@ import {
   ShoppingCart,
   Truck,
   User,
+  UserPlus,
   Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -38,8 +40,9 @@ import { http } from '~/lib/http';
 import { isAdminRole, roleLabel } from '~/lib/roles';
 import { logout, store } from '~/lib/store';
 import { cn } from '~/lib/utils';
-import { GlobalSearchDialog } from './GlobalSearchDialog';
-import { WalletChip } from './WalletChip';
+import { GlobalSearchDialog, openGlobalSearch } from './GlobalSearchDialog';
+import { MobileThemeSwitch } from './MobileThemeSwitch';
+import { WalletChip, WalletPanel } from './WalletChip';
 
 interface HeaderProps {
   settings?: SiteSettings;
@@ -207,12 +210,31 @@ export function Header({ settings, xmas = false }: HeaderProps) {
                   <Menu className="h-5 w-5" strokeWidth={1.75} />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="bg-ivory w-[300px] p-0 dark:bg-[#0b1324]">
-                <SheetHeader className="border-vca-900/10 border-b px-5 py-4">
+              <SheetContent side="left" className="bg-ivory w-[min(340px,88vw)] gap-0 p-0 dark:bg-[#0b1324]">
+                <SheetHeader className="border-vca-900/10 border-b px-5 py-4 dark:border-white/10">
                   <SheetTitle className="font-display text-vca-900 text-xl dark:text-white">{brandName}</SheetTitle>
                   <SheetDescription className="text-xs">{tagline}</SheetDescription>
                 </SheetHeader>
-                <nav className="flex flex-col p-2" aria-label="Menu chính">
+
+                {/* What the phone header has no room for: balance, search, theme, account. */}
+                <div className="space-y-3 px-4 pt-4">
+                  {user && !isAdminRole(user.role) && <WalletPanel onNavigate={() => setMenuOpen(false)} />}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      // Let the sheet finish closing (it hands focus back) before the panel takes it.
+                      window.setTimeout(openGlobalSearch, 250);
+                    }}
+                    className="border-vca-900/10 flex h-11 w-full items-center gap-2.5 rounded-xl border bg-white px-3.5 text-left text-[14px] text-[#7a8196] shadow-[0_1px_2px_rgba(13,33,73,0.05)] dark:border-white/10 dark:bg-white/[0.04] dark:text-white/60"
+                  >
+                    <Search className="text-vca-700 dark:text-gold-300 h-4 w-4" strokeWidth={2} />
+                    Tìm thẻ, túi mù, mã chứng nhận…
+                  </button>
+                  <MobileThemeSwitch />
+                </div>
+
+                <nav className="flex flex-col p-2 pt-3" aria-label="Menu chính">
                   {navLinks.map((link) => (
                     <NavLink
                       key={link.to}
@@ -231,7 +253,38 @@ export function Header({ settings, xmas = false }: HeaderProps) {
                       {link.label}
                     </NavLink>
                   ))}
+                  {user && isAdminRole(user.role) && (
+                    <Link
+                      to="/admin"
+                      onClick={() => setMenuOpen(false)}
+                      className="text-vca-950 hover:bg-vca-50 flex items-center gap-2 rounded-lg px-4 py-3 text-[15px] font-medium dark:text-gray-200 dark:hover:bg-white/5"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      Bảng điều khiển
+                    </Link>
+                  )}
                 </nav>
+
+                {!user && (
+                  <div className="border-vca-900/10 mt-auto grid grid-cols-2 gap-2 border-t p-4 dark:border-white/10">
+                    <Link
+                      to="/login"
+                      onClick={() => setMenuOpen(false)}
+                      className="border-vca-900/15 text-vca-900 flex h-11 items-center justify-center gap-1.5 rounded-xl border bg-white text-[14px] font-semibold dark:border-white/15 dark:bg-white/5 dark:text-white"
+                    >
+                      <LogIn className="h-4 w-4" />
+                      Đăng nhập
+                    </Link>
+                    <Link
+                      to="/register"
+                      onClick={() => setMenuOpen(false)}
+                      className="bg-vca-900 flex h-11 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold text-white shadow-[inset_0_0_0_1px_rgba(226,196,131,0.35)]"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      Tạo tài khoản
+                    </Link>
+                  </div>
+                )}
               </SheetContent>
             </Sheet>
 
@@ -281,11 +334,13 @@ export function Header({ settings, xmas = false }: HeaderProps) {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5 justify-self-end sm:gap-2">
-            <div className="border-vca-900/10 hidden items-center gap-0.5 rounded-full border bg-white p-1 shadow-[0_1px_2px_rgba(13,33,73,0.05)] sm:flex dark:border-white/10 dark:bg-white/[0.03]">
-              <div className="hidden md:block">
-                <GlobalSearchDialog />
-              </div>
-              <ModeToggle />
+            {/* Phones: the capsule collapses (display: contents) but search stays mounted, so the menu's
+                search row can open its panel; the search and theme buttons live in the menu there. */}
+            <div className="sm:border-vca-900/10 contents sm:flex sm:items-center sm:gap-0.5 sm:rounded-full sm:border sm:bg-white sm:p-1 sm:shadow-[0_1px_2px_rgba(13,33,73,0.05)] sm:dark:border-white/10 sm:dark:bg-white/[0.03]">
+              <GlobalSearchDialog triggerClassName="hidden sm:grid" />
+              <span className="hidden sm:contents">
+                <ModeToggle />
+              </span>
             </div>
             {user ? (
               <>
@@ -486,21 +541,24 @@ export function Header({ settings, xmas = false }: HeaderProps) {
                 </DropdownMenu>
               </>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 sm:gap-2">
                 <Button
                   variant="ghost"
                   size="sm"
                   asChild
-                  className="text-vca-900 hover:bg-vca-50 hidden h-10 rounded-lg px-3.5 text-[13px] font-semibold sm:inline-flex dark:text-white"
+                  className="text-vca-900 hover:bg-vca-50 h-10 rounded-lg px-2.5 text-[13px] font-semibold sm:px-3.5 dark:text-white"
                 >
                   <Link to="/login">Đăng nhập</Link>
                 </Button>
                 <Button
                   size="sm"
                   asChild
-                  className="bg-vca-900 hover:bg-vca-800 h-10 rounded-lg px-4 text-[13px] font-semibold text-white shadow-[inset_0_0_0_1px_rgba(226,196,131,0.35),0_6px_16px_-6px_rgba(13,33,73,0.6)]"
+                  className="bg-vca-900 hover:bg-vca-800 h-10 rounded-lg px-3 text-[13px] font-semibold text-white shadow-[inset_0_0_0_1px_rgba(226,196,131,0.35),0_6px_16px_-6px_rgba(13,33,73,0.6)] sm:px-4"
                 >
-                  <Link to="/register">Tạo tài khoản</Link>
+                  <Link to="/register">
+                    <span className="sm:hidden">Đăng ký</span>
+                    <span className="hidden sm:inline">Tạo tài khoản</span>
+                  </Link>
                 </Button>
               </div>
             )}

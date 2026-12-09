@@ -36,7 +36,13 @@ const thumb = (url?: string | null) => (url ? url.replace(/_hires\.png$/, '.png'
 
 const RECENT_KEY = 'cardvault_recent_searches';
 
-export function GlobalSearchDialog() {
+/** Open the search panel from elsewhere (the mobile menu). */
+export const OPEN_SEARCH_EVENT = 'vca:open-search';
+export function openGlobalSearch() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
+}
+
+export function GlobalSearchDialog({ triggerClassName }: { triggerClassName?: string }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -49,6 +55,12 @@ export function GlobalSearchDialog() {
   useEffect(() => setIsMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -204,6 +216,7 @@ export function GlobalSearchDialog() {
           className={cn(
             'text-vca-800 focus-visible:ring-vca-500/40 dark:text-gold-200 grid h-9 w-9 cursor-pointer place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none',
             open ? 'bg-gold-100 ring-gold-400/60 dark:bg-gold-400/15 ring-1' : 'hover:bg-vca-50 dark:hover:bg-white/10',
+            triggerClassName,
           )}
         >
           {open ? (
@@ -218,7 +231,8 @@ export function GlobalSearchDialog() {
         <div
           id="vca-search-panel"
           role="search"
-          className="animate-in fade-in-0 slide-in-from-top-2 absolute top-[calc(100%+22px)] -right-12 z-[60] w-[min(480px,calc(100vw-2rem))] duration-200"
+          // Phones: a full-width panel under the header; larger screens: anchored to the button.
+          className="animate-in fade-in-0 slide-in-from-top-2 fixed inset-x-3 top-[86px] z-[60] duration-200 sm:absolute sm:inset-x-auto sm:top-[calc(100%+22px)] sm:-right-12 sm:w-[min(480px,calc(100vw-2rem))]"
         >
           <div className="border-gold-400/70 dark:border-gold-400/40 flex h-[54px] items-center gap-3 rounded-2xl border bg-[#fffdf8] px-4 shadow-[0_0_0_4px_rgba(226,196,131,0.16),0_20px_44px_-16px_rgba(13,33,73,0.4)] dark:bg-[#121a2c]">
             <Search className="text-gold-700 dark:text-gold-300 h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />

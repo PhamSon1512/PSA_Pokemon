@@ -1,5 +1,6 @@
 import type { SiteSettings } from '~/.server/services/settings.service';
 import { Link } from 'react-router';
+import { ChevronDown } from 'lucide-react';
 import { SocialGlyph } from '~/components/layout/FloatingActions';
 import { CandyCane, Stocking } from '~/components/xmas/decor';
 import { filledSocials } from '~/lib/general-settings';
@@ -55,10 +56,10 @@ export function Footer({ settings, xmas = false }: FooterProps) {
       )}
 
       <div
-        className={`container grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr] ${xmas ? 'pt-16 md:pt-28' : 'pt-16'}`}
+        className={`container grid grid-cols-1 gap-6 pb-6 sm:grid-cols-2 sm:gap-10 sm:pb-10 lg:grid-cols-[1.35fr_1fr_1fr_1fr] ${xmas ? 'pt-10 sm:pt-16 md:pt-28' : 'pt-10 sm:pt-16'}`}
       >
         <div>
-          <Link to="/" className="mb-5 inline-flex items-center gap-3">
+          <Link to="/" className="mb-4 inline-flex items-center gap-3 sm:mb-5">
             <span className="grid h-11 place-items-center rounded-[10px] bg-white px-2">
               <img src={settings?.site?.logoUrl || '/logo-vca-mark.png'} alt="" className="h-[30px] w-auto object-contain" />
             </span>
@@ -67,7 +68,9 @@ export function Footer({ settings, xmas = false }: FooterProps) {
               <span className="text-gold-300 mt-1.5 block text-[9.5px] font-semibold tracking-[0.26em]">MYSTERY CARD CLUB</span>
             </span>
           </Link>
-          <p className="mb-5 max-w-[340px] text-[13px] leading-[1.75] text-[#9aa7c0]">{content.footerAbout}</p>
+          <p className="mb-4 line-clamp-3 max-w-[340px] text-[13px] leading-[1.7] text-[#9aa7c0] sm:mb-5 sm:line-clamp-none sm:leading-[1.75]">
+            {content.footerAbout}
+          </p>
           <dl className="space-y-1.5 text-[13px]">
             {phone && (
               <div className="flex gap-2">
@@ -97,7 +100,7 @@ export function Footer({ settings, xmas = false }: FooterProps) {
             )}
           </dl>
           {social.length > 0 && (
-            <div className="mt-5 flex items-center gap-2.5">
+            <div className="mt-4 flex items-center gap-2.5 sm:mt-5">
               {social.map((s) => (
                 <a
                   key={s.key}
@@ -118,26 +121,32 @@ export function Footer({ settings, xmas = false }: FooterProps) {
           )}
         </div>
 
+        {/* Phones: each column is one row that opens on tap, so the footer stays about a screen tall. */}
+        <div className="divide-y divide-white/[0.08] border-y border-white/[0.08] sm:hidden">
+          {columns.map((col, i) => (
+            <details key={`m-${i}-${col.title}`} className="group">
+              <summary className="text-gold-300 flex h-12 cursor-pointer list-none items-center justify-between text-[11.5px] font-semibold tracking-[0.2em] uppercase [&::-webkit-details-marker]:hidden">
+                {col.title}
+                <ChevronDown className="h-4 w-4 text-white/50 transition-transform duration-200 group-open:rotate-180" />
+              </summary>
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 pb-4">
+                {col.links.map((l, j) => (
+                  <li key={`${j}-${l.href}`}>
+                    <FooterLink href={l.href} label={l.label} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+
         {columns.map((col, i) => (
-          <nav key={`${i}-${col.title}`} aria-label={col.title}>
+          <nav key={`${i}-${col.title}`} aria-label={col.title} className="hidden sm:block">
             <h3 className="text-gold-300 mb-4 text-[11px] font-semibold tracking-[0.22em] uppercase">{col.title}</h3>
             <ul className="space-y-2.5">
               {col.links.map((l, j) => (
                 <li key={`${j}-${l.href}`}>
-                  {l.href.startsWith('/') ? (
-                    <Link to={l.href} className="text-[13.5px] text-[#b4bfd4] transition hover:text-white">
-                      {l.label}
-                    </Link>
-                  ) : (
-                    <a
-                      href={l.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[13.5px] text-[#b4bfd4] transition hover:text-white"
-                    >
-                      {l.label}
-                    </a>
-                  )}
+                  <FooterLink href={l.href} label={l.label} />
                 </li>
               ))}
             </ul>
@@ -146,7 +155,7 @@ export function Footer({ settings, xmas = false }: FooterProps) {
       </div>
 
       <div className="border-t border-white/[0.08]">
-        <div className="container flex flex-col items-center justify-between gap-3 py-5 text-xs text-[#7f8ca6] sm:flex-row">
+        <div className="container flex flex-col items-center justify-between gap-1.5 px-16 pt-4 pb-20 text-center text-[11.5px] text-[#7f8ca6] sm:flex-row sm:gap-3 sm:px-6 sm:py-5 sm:text-left sm:text-xs">
           <span>{renderCopyright(content.copyright, brandName)}</span>
           <span className="flex items-center gap-2">
             {xmas && <CandyCane className="h-5 w-3" />}
@@ -155,5 +164,18 @@ export function Footer({ settings, xmas = false }: FooterProps) {
         </div>
       </div>
     </footer>
+  );
+}
+
+function FooterLink({ href, label }: { href: string; label: string }) {
+  const cls = 'text-[13.5px] text-[#b4bfd4] transition hover:text-white';
+  return href.startsWith('/') ? (
+    <Link to={href} className={cls}>
+      {label}
+    </Link>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>
+      {label}
+    </a>
   );
 }

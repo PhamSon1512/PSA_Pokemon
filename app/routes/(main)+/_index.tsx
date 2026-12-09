@@ -350,7 +350,12 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
                           </span>
                           <span className="text-[12px] font-medium text-white/85 tabular-nums">
                             {formatVnd(t.price)}
-                            {t.pulls > 1 && <span className="text-white/60"> · {formatVnd(perPullPrice(t))}/lượt</span>}
+                            {t.pulls > 1 && (
+                              <span className="block text-[11px] text-white/60 sm:inline sm:text-[12px]">
+                                <span className="hidden sm:inline"> · </span>
+                                {formatVnd(perPullPrice(t))}/lượt
+                              </span>
+                            )}
                           </span>
                         </Button>
                       );

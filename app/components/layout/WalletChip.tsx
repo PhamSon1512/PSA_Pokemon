@@ -13,10 +13,10 @@ export function notifyWalletChanged() {
 }
 
 /**
- * Header balance + quick top-up. The balance is fetched on mount, after each navigation, when the
- * tab regains focus and on WALLET_CHANGED_EVENT, so it never stays stale after a pull or a top-up.
+ * Wallet balance for the signed-in customer, fetched on mount, after each navigation, when the tab
+ * regains focus and on WALLET_CHANGED_EVENT, so it never stays stale after a pull or a top-up.
  */
-export function WalletChip() {
+export function useWalletBalance() {
   const { pathname } = useLocation();
   const [balance, setBalance] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
@@ -44,6 +44,56 @@ export function WalletChip() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [load]);
+
+  return { balance, failed };
+}
+
+/** Balance card for the mobile menu: full amount, top-up and wallet history. */
+export function WalletPanel({ onNavigate }: { onNavigate?: () => void }) {
+  const { balance, failed } = useWalletBalance();
+  return (
+    <div className="border-gold-300/50 rounded-2xl border bg-gradient-to-br from-[#0f2350] to-[#0a1838] p-4 text-white shadow-[0_12px_28px_-16px_rgba(13,33,73,0.8)]">
+      <div className="flex items-center gap-3">
+        <span className="text-vca-950 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#efd9a4] via-[#d9b56a] to-[#b98f44]">
+          <Wallet className="h-[18px] w-[18px]" strokeWidth={2} />
+        </span>
+        <div className="min-w-0">
+          <div className="text-gold-300 text-[10px] font-semibold tracking-[0.16em] uppercase">Số dư ví VCA</div>
+          <div className="mt-1 text-[19px] leading-none font-bold tabular-nums" aria-live="polite">
+            {balance != null ? (
+              formatVnd(balance)
+            ) : failed ? (
+              <span className="text-[14px] font-semibold text-white/60">Không tải được</span>
+            ) : (
+              <span className="inline-block h-4 w-28 animate-pulse rounded bg-white/15 align-middle" />
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Link
+          to="/account/wallet?nap=1"
+          onClick={onNavigate}
+          className="bg-gold-300 text-vca-950 hover:bg-gold-200 flex h-10 items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition-colors"
+        >
+          <Plus className="h-4 w-4" strokeWidth={2.6} />
+          Nạp tiền
+        </Link>
+        <Link
+          to="/account/wallet"
+          onClick={onNavigate}
+          className="flex h-10 items-center justify-center rounded-xl bg-white/10 text-[13px] font-semibold ring-1 ring-white/15 transition-colors hover:bg-white/15"
+        >
+          Lịch sử ví
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Header balance + quick top-up. */
+export function WalletChip() {
+  const { balance, failed } = useWalletBalance();
 
   const full = balance == null ? '' : formatVnd(balance);
 
