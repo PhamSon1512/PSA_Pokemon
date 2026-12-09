@@ -8,28 +8,33 @@
       "binding": "DB",
       "database_name": "cms",
       "database_id": "67462d33-cddc-445d-92ef-9b549ff5b873",
-      "migrations_dir": "migrations"
-    }
+      "migrations_dir": "migrations",
+    },
   ],
   "r2_buckets": [
     {
       "binding": "STORAGE",
-      "bucket_name": "psa-pokemon"
-    }
+      "bucket_name": "psa-pokemon",
+    },
   ],
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1
+    "head_sampling_rate": 1,
   },
   "vars": {
     "ENVIRONMENT": "production",
     "R2_PUBLIC_URL": "https://pub-87994cff0fb1475ab3a3703a785a7862.r2.dev",
     // Admin alerts (new top-up transfer, new delivery request). GMAIL_SENDER / GMAIL_APP_PASSWORD are secrets.
-    "ADMIN_NOTIFY_EMAIL": "vcatcg@gmail.com"
+    "ADMIN_NOTIFY_EMAIL": "vcatcg@gmail.com",
+    // Canonical site address for links and the logo in emails.
+    "SITE_URL": "https://vcatcg.com",
   },
-  "compatibility_flags": [
-    "nodejs_compat"
+  // Custom domains (zone vcatcg.com on Cloudflare). Kept here so every deploy keeps them attached.
+  "routes": [
+    { "pattern": "vcatcg.com", "custom_domain": true },
+    { "pattern": "www.vcatcg.com", "custom_domain": true },
   ],
+  "compatibility_flags": ["nodejs_compat"],
   "unsafe": {
     "bindings": [
       {
@@ -38,8 +43,8 @@
         "namespace_id": "1000",
         "simple": {
           "limit": 100,
-          "period": 60
-        }
+          "period": 60,
+        },
       },
       {
         // Login guessing: 10 tries a minute per IP and, separately, per account (email/phone entered).
@@ -48,8 +53,8 @@
         "namespace_id": "1001",
         "simple": {
           "limit": 10,
-          "period": 60
-        }
+          "period": 60,
+        },
       },
       {
         "name": "FREE_USER_RATE_LIMITER",
@@ -57,8 +62,8 @@
         "namespace_id": "1001",
         "simple": {
           "limit": 100,
-          "period": 60
-        }
+          "period": 60,
+        },
       },
       {
         "name": "PAID_USER_RATE_LIMITER",
@@ -66,14 +71,12 @@
         "namespace_id": "1002",
         "simple": {
           "limit": 1000,
-          "period": 60
-        }
-      }
-    ]
+          "period": 60,
+        },
+      },
+    ],
   },
   "triggers": {
-    "crons": [
-      "0 2 * * *"
-    ]
-  }
+    "crons": ["0 2 * * *"],
+  },
 }
