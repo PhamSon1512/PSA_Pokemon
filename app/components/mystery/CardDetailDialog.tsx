@@ -64,7 +64,8 @@ export function CardDetailDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onOpenPack: () => void;
-  onShowOdds: () => void;
+  /** Omitted on the odds page itself. */
+  onShowOdds?: () => void;
   opening: boolean;
 }) {
   if (!card) return null;
@@ -73,7 +74,7 @@ export function CardDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-ivory max-h-[92vh] max-w-[calc(100%-2rem)] gap-0 overflow-y-auto border-0 p-0 sm:max-w-[820px] sm:rounded-[22px]">
+      <DialogContent className="bg-ivory dark:bg-ivory max-h-[92vh] max-w-[calc(100%-2rem)] gap-0 overflow-y-auto border-0 p-0 sm:max-w-[820px] sm:rounded-[22px]">
         <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="bg-vca-950 relative flex items-center justify-center overflow-hidden px-6 py-10 md:rounded-l-[22px]">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,#1f4797_0%,transparent_65%)]" />
@@ -140,14 +141,16 @@ export function CardDetailDialog({
                 {opening ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" strokeWidth={1.75} />}
                 {pack ? `Thử vận may · ${formatVnd(pack.price)}/túi` : 'Chưa mở bán'}
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={onShowOdds}
-                className="text-vca-700 hover:bg-vca-50 mt-2 w-full text-[13px] font-semibold"
-              >
-                <ListOrdered className="h-4 w-4" strokeWidth={1.75} /> Xem tỷ lệ tất cả các lá
-              </Button>
+              {onShowOdds && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={onShowOdds}
+                  className="text-vca-700 hover:bg-vca-50 mt-2 w-full text-[13px] font-semibold"
+                >
+                  <ListOrdered className="h-4 w-4" strokeWidth={1.75} /> Xem tỷ lệ tất cả các lá
+                </Button>
+              )}
               <p className="mt-2 text-center text-[11.5px] text-[#8b8f9c]">Kết quả quay ngẫu nhiên theo đúng tỷ lệ công bố.</p>
             </div>
           </div>

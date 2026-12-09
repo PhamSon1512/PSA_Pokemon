@@ -19,7 +19,6 @@ import { getWalletBalance } from '~/.server/services/wallet.service';
 import { CardArt, FoilFrame } from '~/components/mystery/CardArt';
 import { CardDetailDialog } from '~/components/mystery/CardDetailDialog';
 import { CardRail } from '~/components/mystery/CardRail';
-import { OddsDialog } from '~/components/mystery/OddsDialog';
 import { PackSpinner } from '~/components/mystery/PackSpinner';
 import { RecentPullsFlip } from '~/components/mystery/RecentPullsFlip';
 import { AppTooltip } from '~/components/ui/app-tooltip';
@@ -112,7 +111,9 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
   const [opening, setOpening] = useState<number | null>(null);
   const [results, setResults] = useState<PullResult[] | null>(null);
   const [spinning, setSpinning] = useState<PullResult[] | null>(null);
-  const [oddsOpen, setOddsOpen] = useState(false);
+  // Full card list & odds live on their own page, opened in a new tab.
+  const oddsHref = pack ? `/ty-le?pack=${encodeURIComponent(pack.slug ?? pack.id)}` : '/ty-le';
+  const showOdds = () => window.open(oddsHref, '_blank', 'noopener');
   const [detail, setDetail] = useState<Card | null>(null);
   const railA = useRef<CardRailHandle | null>(null);
   const railB = useRef<CardRailHandle | null>(null);
@@ -182,7 +183,6 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
       return;
     }
     setDetail(null);
-    setOddsOpen(false);
     setOpening(tier.pulls);
     const started = Date.now();
     try {
@@ -308,7 +308,7 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
               </div>
 
               {/* One button per price tier, kept high so it's visible without scrolling */}
-              <div className="relative mt-5">
+              <div id="mo-tui" className="relative mt-5 scroll-mt-28">
                 <div className="text-vca-900 mb-2 flex items-center justify-between text-[11px] font-semibold tracking-[0.14em] uppercase">
                   <span>Chọn số lượt mở</span>
                   {pack && pack.remainingStock > 0 && pack.remainingStock < (tiers[tiers.length - 1]?.pulls ?? 1) && (
@@ -395,13 +395,14 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
                 <div className="mb-2 flex items-baseline justify-between gap-3">
                   <h3 className="text-vca-900 text-[11px] font-semibold tracking-[0.14em] uppercase">Lá hiếm nhất & tỷ lệ</h3>
                   {cards.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setOddsOpen(true)}
+                    <a
+                      href={oddsHref}
+                      target="_blank"
+                      rel="noopener"
                       className="text-vca-700 text-[12.5px] font-semibold underline-offset-4 hover:underline"
                     >
                       Xem đủ {cards.length} lá
-                    </button>
+                    </a>
                   )}
                 </div>
                 <div className="bg-vca-900/10 flex h-1.5 overflow-hidden rounded-full">
@@ -472,12 +473,13 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
                     {cards.length > 0 && (
                       <AppTooltip content="Xem danh sách đầy đủ và tỷ lệ từng lá" side="top">
                         <Button
-                          type="button"
+                          asChild
                           variant="ghost"
-                          onClick={() => setOddsOpen(true)}
                           className="text-gold-200 ml-1 h-9 rounded-full border border-white/15 px-3.5 text-[12.5px] font-semibold hover:bg-white/10 hover:text-white"
                         >
-                          <Eye className="h-4 w-4" strokeWidth={1.75} /> Tỷ lệ
+                          <a href={oddsHref} target="_blank" rel="noopener">
+                            <Eye className="h-4 w-4" strokeWidth={1.75} /> Tỷ lệ
+                          </a>
                         </Button>
                       </AppTooltip>
                     )}
@@ -652,19 +654,8 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
         onOpenPack={() => tiers[0] && handleOpen(tiers[0])}
         onShowOdds={() => {
           setDetail(null);
-          setOddsOpen(true);
+          showOdds();
         }}
-        opening={opening != null}
-      />
-      <OddsDialog
-        pack={pack}
-        open={oddsOpen}
-        onOpenChange={setOddsOpen}
-        onSelectCard={(c) => {
-          setOddsOpen(false);
-          setDetail(c);
-        }}
-        onOpenPack={() => tiers[0] && handleOpen(tiers[0])}
         opening={opening != null}
       />
 
