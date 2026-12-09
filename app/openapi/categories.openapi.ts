@@ -87,6 +87,25 @@ export const adminUpdateCategoryRoute = createRoute({
   },
 });
 
+export const adminGetCategoryRoute = createRoute({
+  method: 'get',
+  path: '/admin/categories/{id}',
+  tags: ['Admin Categories'],
+  request: {
+    params: z.object({ id: z.string() }),
+  },
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: CategorySchema.nullable(),
+        },
+      },
+      description: 'Category detail',
+    },
+  },
+});
+
 export const adminDeleteCategoryRoute = createRoute({
   method: 'delete',
   path: '/admin/categories/{id}',
@@ -105,3 +124,13 @@ export const adminDeleteCategoryRoute = createRoute({
     },
   },
 });
+
+const routes = [
+  adminListCategoriesRoute,
+  adminCreateCategoryRoute,
+  adminUpdateCategoryRoute,
+  adminGetCategoryRoute,
+  adminDeleteCategoryRoute,
+];
+
+export default routes;

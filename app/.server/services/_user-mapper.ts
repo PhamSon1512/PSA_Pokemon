@@ -15,6 +15,7 @@ type UserRow = {
   detailedAddress: string | null;
   addressType: string | null;
   role: string | null;
+  avatar?: string | null;
   createdAt?: Date | null;
   updatedAt?: Date | null;
 };
@@ -35,6 +36,7 @@ export function toSafeUser(row: UserRow): SafeUser {
     detailedAddress: row.detailedAddress,
     addressType: row.addressType,
     role: row.role,
+    ...(row.avatar !== undefined && { avatar: row.avatar }),
     ...(row.createdAt !== undefined && { createdAt: row.createdAt }),
     ...(row.updatedAt !== undefined && { updatedAt: row.updatedAt }),
   };

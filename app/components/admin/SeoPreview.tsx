@@ -25,7 +25,7 @@ const KEYWORD_SUGGESTIONS = [
   'thẻ bài pokemon',
   'túi mù pokemon',
   'booster pack',
-  'cardvault',
+  'vca tcg',
   'pokemon chính hãng',
   'scarlet violet',
   'pikachu',
@@ -46,7 +46,7 @@ function BarIndicator({ length, max, typed }: { length: number; max: number; typ
   if (!typed) {
     color = 'bg-red-400'; // red = nothing entered yet
   } else if (length < max * 0.5) {
-    color = 'bg-amber-400'; // yellow = too short
+    color = 'bg-vca-400'; // yellow = too short
   } else if (length <= max) {
     color = 'bg-emerald-500'; // green = optimal
   } else {
@@ -65,7 +65,7 @@ function BarIndicator({ length, max, typed }: { length: number; max: number; typ
 
 function StatusLabel({ length, max, typed }: { length: number; max: number; typed: boolean }) {
   if (!typed) return <span className="text-muted-foreground">Chưa nhập</span>;
-  if (length < max * 0.5) return <span className="text-amber-600 dark:text-amber-400">Hơi ngắn</span>;
+  if (length < max * 0.5) return <span className="text-vca-600 dark:text-vca-400">Hơi ngắn</span>;
   if (length <= max) return <span className="text-emerald-600 dark:text-emerald-400">Tối ưu ✓</span>;
   return <span className="text-red-500">Quá dài — Google sẽ cắt</span>;
 }
@@ -81,11 +81,11 @@ export function SeoPreview({
   productName,
 }: SeoPreviewProps) {
   /* Only use fallbacks for the PREVIEW card, not for bar/status */
-  const displayTitle = metaTitle || (productName ? `${productName} | CardVault VN` : 'Tên sản phẩm | CardVault VN');
+  const displayTitle = metaTitle || (productName ? `${productName} | VCA TCG` : 'Tên sản phẩm | VCA TCG');
   const displaySlug = slug || 'duong-dan-san-pham';
   const displayDesc =
     metaDescription ||
-    `Mua ngay ${productName || 'sản phẩm'} chính hãng với giá tốt nhất tại CardVault. Giao hàng toàn quốc, cam kết thẻ bài và phụ kiện chuẩn thẩm định.`;
+    `Mua ngay ${productName || 'sản phẩm'} chính hãng với giá tốt nhất tại VCA TCG. Giao hàng toàn quốc, cam kết thẻ bài và phụ kiện chuẩn thẩm định.`;
 
   /* Typed = user has actually entered something */
   const titleTyped = metaTitle.length > 0;
@@ -148,9 +148,9 @@ export function SeoPreview({
         <div className="p-4 font-sans">
           {/* Breadcrumb */}
           <div className="flex items-center gap-2 text-xs text-[#202124] dark:text-gray-300">
-            <div className="grid h-5 w-5 place-items-center rounded-full bg-amber-500 text-[10px] font-black text-white">C</div>
+            <div className="bg-vca-500 grid h-5 w-5 place-items-center rounded-full text-[10px] font-black text-white">C</div>
             <div className="flex flex-col">
-              <span className="text-[12px] leading-none font-medium text-[#202124] dark:text-gray-200">CardVault Vietnam</span>
+              <span className="text-[12px] leading-none font-medium text-[#202124] dark:text-gray-200">VCA TCG</span>
               <span className="text-[11px] leading-tight text-[#5f6368] dark:text-gray-400">
                 https://cardvault.vn › products ›{' '}
                 <span className="font-semibold text-gray-700 dark:text-gray-300">{displaySlug}</span>
@@ -218,17 +218,17 @@ export function SeoPreview({
         </div>
 
         {/* Tag chips + input */}
-        <div className="flex min-h-[38px] flex-wrap gap-1.5 rounded-lg border border-gray-200 bg-white p-2 transition-colors focus-within:border-amber-500 focus-within:ring-[3px] focus-within:ring-amber-500/20 hover:border-amber-500 hover:bg-amber-500/5 dark:border-white/10 dark:bg-white/5 dark:hover:bg-amber-500/10">
+        <div className="focus-within:border-vca-500 focus-within:ring-vca-500/20 hover:border-vca-500 hover:bg-vca-500/5 dark:hover:bg-vca-500/10 flex min-h-[38px] flex-wrap gap-1.5 rounded-lg border border-gray-200 bg-white p-2 transition-colors focus-within:ring-[3px] dark:border-white/10 dark:bg-white/5">
           {keywordList.map((kw, i) => (
             <span
               key={i}
-              className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-600/30 dark:bg-amber-500/10 dark:text-amber-300"
+              className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-600/30 dark:bg-vca-500/10 dark:text-vca-300 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium"
             >
               {kw}
               <button
                 type="button"
                 onClick={() => removeKeyword(i)}
-                className="ml-0.5 leading-none text-amber-500 transition-colors hover:text-red-500"
+                className="text-vca-500 ml-0.5 leading-none transition-colors hover:text-red-500"
               >
                 ×
               </button>
@@ -255,7 +255,7 @@ export function SeoPreview({
                 key={s}
                 type="button"
                 onClick={() => addKeyword(s)}
-                className="rounded-md border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-600 transition-colors hover:border-amber-400 hover:bg-amber-50 hover:text-amber-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-400"
+                className="hover:border-vca-400 hover:bg-vca-50 hover:text-vca-700 rounded-md border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-600 transition-colors dark:border-white/10 dark:bg-white/5 dark:text-gray-400"
               >
                 + {s}
               </button>

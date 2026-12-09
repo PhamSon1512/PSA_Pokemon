@@ -89,7 +89,7 @@ export default function GradedCardsPage({ loaderData }: Route.ComponentProps) {
                 >
                   <div className="relative grid h-[240px] place-items-center overflow-hidden bg-gradient-to-br from-[#171c23] to-[#272d35]">
                     {card.itemGrade && (
-                      <div className="absolute top-3 right-3 z-10 rounded-lg border border-[#ffd178]/40 bg-[#111827] px-2 py-1 text-[11px] font-black text-[#ffd178]">
+                      <div className="border-gold-300/40 text-gold-300 absolute top-3 right-3 z-10 rounded-lg border bg-[#111827] px-2 py-1 text-[11px] font-black">
                         {card.itemGrade}
                       </div>
                     )}
@@ -128,3 +128,5 @@ export default function GradedCardsPage({ loaderData }: Route.ComponentProps) {
     </div>
   );
 }
+
+export const meta = () => [{ title: 'Thẻ đã kiểm định — VCA TCG' }];

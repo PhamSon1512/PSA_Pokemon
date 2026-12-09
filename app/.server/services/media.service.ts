@@ -2,6 +2,7 @@ import type { DrizzleDb } from '../db';
 import type { MediaItem, PaginatedMedia, UpdateMediaInput, UploadMediaInput } from '../types';
 import { createId } from '@paralleldrive/cuid2';
 import { count, eq, inArray, isNull } from 'drizzle-orm';
+import { isAdminRole } from '~/lib/roles';
 import { media } from '~/models';
 import { AuthorizationError, NotFoundError, ValidationError } from '../errors';
 
@@ -57,6 +58,9 @@ export async function getMediaById(db: DrizzleDb, r2PublicUrl: string, id: strin
 /**
  * Upload a file to R2 and save metadata to DB
  */
+const ALLOWED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+const MAX_MEDIA_SIZE = 10 * 1024 * 1024; // 10MB
+
 export async function uploadMedia(
   db: DrizzleDb,
   storage: R2Bucket,
@@ -65,6 +69,12 @@ export async function uploadMedia(
 ): Promise<MediaItem> {
   if (!(input.file instanceof File)) {
     throw new ValidationError('Field "file" must be a File instance', 'VALIDATION_FAILED');
+  }
+  if (!ALLOWED_MEDIA_TYPES.has(input.file.type)) {
+    throw new ValidationError('Định dạng tệp không hợp lệ. Chỉ chấp nhận JPG, PNG, WEBP, GIF, AVIF.', 'VALIDATION_FAILED');
+  }
+  if (input.file.size > MAX_MEDIA_SIZE) {
+    throw new ValidationError('Dung lượng ảnh tối đa là 10MB.', 'VALIDATION_FAILED');
   }
 
   const id = createId();
@@ -110,7 +120,7 @@ export async function updateMedia(
 
   if (!existing || existing.deletedAt) throw new NotFoundError('Media');
 
-  if (existing.createdBy !== actorId && actorRole !== 'admin') {
+  if (existing.createdBy !== actorId && !isAdminRole(actorRole)) {
     throw new AuthorizationError('Insufficient permissions', 'FORBIDDEN');
   }
 
@@ -138,7 +148,7 @@ export async function deleteMedia(db: DrizzleDb, storage: R2Bucket, id: string, 
 
   if (!existing || existing.deletedAt) throw new NotFoundError('Media');
 
-  if (existing.createdBy !== actorId && actorRole !== 'admin') {
+  if (existing.createdBy !== actorId && !isAdminRole(actorRole)) {
     throw new AuthorizationError('Insufficient permissions', 'FORBIDDEN');
   }
 
@@ -164,7 +174,7 @@ export async function batchDeleteMedia(
 
   const active = rows.filter((r) => !r.deletedAt);
 
-  if (actorRole !== 'admin') {
+  if (!isAdminRole(actorRole)) {
     const forbidden = active.filter((r) => r.createdBy !== actorId);
     if (forbidden.length > 0) {
       throw new AuthorizationError('Insufficient permissions to delete one or more files', 'FORBIDDEN');

@@ -21,7 +21,7 @@ export default function VerifyIndexPage() {
       </div>
       <h1 className="mb-3 text-center text-3xl font-bold">Xác thực chứng nhận</h1>
       <p className="text-muted-foreground mb-10 max-w-md text-center">
-        Kiểm tra thông tin hồ sơ thẻ bằng mã chứng nhận CardVault để đảm bảo tính minh bạch và giá trị thực của sản phẩm.
+        Kiểm tra thông tin hồ sơ thẻ bằng mã chứng nhận VCA TCG để đảm bảo tính minh bạch và giá trị thực của sản phẩm.
       </p>
 
       <form onSubmit={handleSearch} className="flex w-full max-w-[600px] flex-col gap-3 sm:flex-row">
@@ -42,3 +42,5 @@ export default function VerifyIndexPage() {
     </div>
   );
 }
+
+export const meta = () => [{ title: 'Tra cứu chứng nhận — VCA TCG' }];

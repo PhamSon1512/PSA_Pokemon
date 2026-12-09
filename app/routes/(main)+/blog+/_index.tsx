@@ -106,3 +106,5 @@ export default function BlogIndexPage({ loaderData }: Route.ComponentProps) {
     </div>
   );
 }
+
+export const meta = () => [{ title: 'Bài viết — VCA TCG' }];

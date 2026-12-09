@@ -30,7 +30,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "border-input aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground dark:bg-input/30 dark:aria-invalid:ring-destructive/40 [&_svg:not([class*='text-'])]:text-muted-foreground flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs transition-colors outline-none hover:border-amber-500 hover:bg-amber-500/5 focus-visible:border-amber-500 focus-visible:ring-[3px] focus-visible:ring-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 dark:hover:bg-amber-500/10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "border-input aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground dark:bg-input/30 dark:aria-invalid:ring-destructive/40 [&_svg:not([class*='text-'])]:text-muted-foreground hover:border-vca-500 hover:bg-vca-500/5 focus-visible:border-vca-500 focus-visible:ring-vca-500/20 dark:hover:bg-vca-500/10 flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs transition-colors outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -97,14 +97,14 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-pointer items-center gap-2 rounded-lg py-2 pr-8 pl-3 text-xs font-semibold outline-hidden transition-colors select-none focus:bg-amber-50 focus:text-amber-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-amber-50 data-[highlighted]:text-amber-700 dark:focus:bg-amber-500/20 dark:focus:text-amber-400 dark:data-[highlighted]:bg-amber-500/20 dark:data-[highlighted]:text-amber-400 [&_svg:not([class*='text-'])]:text-amber-600",
+        "focus:bg-vca-50 focus:text-vca-700 data-[highlighted]:bg-vca-50 data-[highlighted]:text-vca-700 dark:focus:bg-vca-500/20 dark:focus:text-vca-400 dark:data-[highlighted]:bg-vca-500/20 dark:data-[highlighted]:text-vca-400 [&_svg:not([class*='text-'])]:text-vca-600 relative flex w-full cursor-pointer items-center gap-2 rounded-lg py-2 pr-8 pl-3 text-xs font-semibold outline-hidden transition-colors select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className,
       )}
       {...props}
     >
       <span
         data-slot="select-item-indicator"
-        className="absolute right-2 flex size-3.5 items-center justify-center text-amber-600 dark:text-amber-400"
+        className="text-vca-600 dark:text-vca-400 absolute right-2 flex size-3.5 items-center justify-center"
       >
         <SelectPrimitive.ItemIndicator>
           <CheckIcon className="size-4" />

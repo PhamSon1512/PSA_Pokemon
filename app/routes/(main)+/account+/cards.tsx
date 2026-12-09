@@ -23,3 +23,5 @@ export default function AccountCardsPage() {
     </div>
   );
 }
+
+export const meta = () => [{ title: 'Bộ sưu tập — VCA TCG' }];

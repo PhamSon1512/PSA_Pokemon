@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '~/components/ui/badge';
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '~/components/ui/dialog';
+import { sanitizeHtml } from '~/lib/sanitize';
 
 export interface ProductDetailData {
   id: string;
@@ -105,7 +106,7 @@ export function ProductDetailDialog({ open, onOpenChange, product }: ProductDeta
         {/* Header - Sticky */}
         <div className="sticky top-0 z-20 flex items-center justify-between bg-white/90 p-5 shadow-sm backdrop-blur-md dark:bg-[#161b22]/90">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">
+            <div className="bg-vca-100 text-vca-600 dark:bg-vca-900/30 dark:text-vca-400 flex h-10 w-10 items-center justify-center rounded-xl">
               <Package className="h-5 w-5" />
             </div>
             <div>
@@ -169,7 +170,7 @@ export function ProductDetailDialog({ open, onOpenChange, product }: ProductDeta
                       onClick={() => setSelectedImg(img)}
                       className={`h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl border-2 transition-all ${
                         selectedImg === img
-                          ? 'border-amber-500 shadow-md ring-2 ring-amber-500/20'
+                          ? 'border-vca-500 ring-vca-500/20 shadow-md ring-2'
                           : 'border-transparent opacity-60 hover:opacity-100 hover:shadow-sm'
                       }`}
                     >
@@ -198,7 +199,7 @@ export function ProductDetailDialog({ open, onOpenChange, product }: ProductDeta
                         product.seoKeywords.split(',').map((kw, i) => (
                           <span
                             key={i}
-                            className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-600/30 dark:bg-amber-500/10 dark:text-amber-300"
+                            className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-600/30 dark:bg-vca-500/10 dark:text-vca-300 inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
                           >
                             {kw.trim()}
                           </span>
@@ -227,7 +228,7 @@ export function ProductDetailDialog({ open, onOpenChange, product }: ProductDeta
                 <div className="mb-2 flex items-center gap-2">
                   <Badge
                     variant="outline"
-                    className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-400"
+                    className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-900/50 dark:bg-vca-900/20 dark:text-vca-400"
                   >
                     <Tag className="mr-1.5 h-3 w-3" />
                     {product.category || 'Chưa phân loại'}
@@ -308,7 +309,7 @@ export function ProductDetailDialog({ open, onOpenChange, product }: ProductDeta
               {product.hasVariants && product.variants && product.variants.length > 0 && (
                 <div className="rounded-2xl bg-gray-50 p-5 dark:bg-[#1c2128]">
                   <div className="mb-4 flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
-                    <ListTree className="h-4 w-4 text-amber-500" /> Danh sách biến thể ({product.variants.length})
+                    <ListTree className="text-vca-500 h-4 w-4" /> Danh sách biến thể ({product.variants.length})
                   </div>
                   <div className="max-h-[200px] space-y-2 overflow-y-auto">
                     {product.variants.map((v) => (
@@ -320,7 +321,7 @@ export function ProductDetailDialog({ open, onOpenChange, product }: ProductDeta
                           <button
                             type="button"
                             onClick={() => v.image && setSelectedImg(v.image)}
-                            className="h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-gray-100 bg-gray-50 transition-all hover:ring-2 hover:ring-amber-500 dark:border-white/10 dark:bg-[#161b22]"
+                            className="hover:ring-vca-500 h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-gray-100 bg-gray-50 transition-all hover:ring-2 dark:border-white/10 dark:bg-[#161b22]"
                             title="Click để xem ảnh"
                           >
                             {v.image ? (
@@ -356,7 +357,7 @@ export function ProductDetailDialog({ open, onOpenChange, product }: ProductDeta
                   <h3 className="mb-4 text-sm font-bold text-gray-900 dark:text-white">Mô tả sản phẩm</h3>
                   <div
                     className="prose prose-sm dark:prose-invert max-h-[160px] overflow-y-auto text-gray-600 dark:text-gray-300"
-                    dangerouslySetInnerHTML={{ __html: product.description }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.description) }}
                   />
                 </div>
               )}

@@ -2,19 +2,22 @@ import type { Route } from './+types/_index';
 import { useMemo, useState } from 'react';
 import { useRevalidator } from 'react-router';
 import { useForm } from '@mantine/form';
-import { ChevronLeft, ChevronRight, Edit, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Edit, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import xior from 'xior';
 import { getDb } from '~/.server/db';
-import { requireAuthSession } from '~/.server/guard';
-import { listBadges } from '~/.server/services/badge.service';
+import { requireAdminSession } from '~/.server/guard';
+import { listBadgesWithCount } from '~/.server/services/badge.service';
+import { RowActions } from '~/components/admin/kit';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent } from '~/components/ui/card';
+import { ConfirmDialog } from '~/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
+import { StatusBadge } from '~/components/ui/status-badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip';
 
 /* ─────────────────────── Color Presets ─────────────────────── */
@@ -35,9 +38,9 @@ const COLOR_PRESETS = [
 
 /* ─────────────────────── Loader ─────────────────────── */
 export async function loader({ request, context }: Route.LoaderArgs) {
-  await requireAuthSession(request, context);
+  await requireAdminSession(request, context);
   const db = getDb(context);
-  const badges = await listBadges(db);
+  const badges = await listBadgesWithCount(db);
   return { badges };
 }
 
@@ -47,6 +50,7 @@ type BadgeRow = {
   color: string | null;
   status: 'ACTIVE' | 'INACTIVE';
   createdAt: Date | null;
+  productCount: number;
 };
 
 interface BadgeFormValues {
@@ -113,14 +117,26 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
   const { badges } = loaderData as { badges: BadgeRow[] };
   const { revalidate } = useRevalidator();
 
+  /* ── Search & Filter ── */
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'INACTIVE'>('all');
+
+  const filteredBadges = useMemo(() => {
+    return badges.filter((badge) => {
+      const matchSearch = !searchQuery.trim() || badge.name.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchStatus = statusFilter === 'all' || badge.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [badges, searchQuery, statusFilter]);
+
   /* ── Pagination ── */
   const [currentPage, setCurrentPage] = useState(1);
-  const totalPages = Math.ceil(badges.length / PAGE_SIZE);
+  const totalPages = Math.ceil(filteredBadges.length / PAGE_SIZE) || 1;
 
   const pagedBadges = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
-    return badges.slice(start, start + PAGE_SIZE);
-  }, [badges, currentPage]);
+    return filteredBadges.slice(start, start + PAGE_SIZE);
+  }, [filteredBadges, currentPage]);
 
   /* ── Create ── */
   const [createOpen, setCreateOpen] = useState(false);
@@ -176,12 +192,12 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
     setIsSubmitting(true);
     try {
       const client = xior.create({ baseURL: '/api' });
-      await client.put(`/admin/badges/${editTarget.id}`, values);
+      await client.patch(`/admin/badges/${editTarget.id}`, values);
       toast.success('Đã cập nhật nhãn!');
       setEditOpen(false);
       revalidate();
-    } catch {
-      toast.error('Có lỗi xảy ra khi cập nhật nhãn');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Có lỗi xảy ra khi cập nhật nhãn');
     } finally {
       setIsSubmitting(false);
     }
@@ -194,6 +210,11 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    if (deleteTarget.productCount > 0) {
+      toast.error(`Không thể xóa nhãn "${deleteTarget.name}" vì đang có ${deleteTarget.productCount} sản phẩm đang sử dụng`);
+      setDeleteOpen(false);
+      return;
+    }
     setIsDeleting(true);
     try {
       const client = xior.create({ baseURL: '/api' });
@@ -201,8 +222,9 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
       toast.success('Đã xóa nhãn!');
       setDeleteOpen(false);
       revalidate();
-    } catch {
-      toast.error('Lỗi khi xóa nhãn');
+    } catch (err: any) {
+      const msg = err?.response?.data?.error || err?.message || 'Lỗi khi xóa nhãn';
+      toast.error(msg);
     } finally {
       setIsDeleting(false);
     }
@@ -217,7 +239,7 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl dark:text-white">Quản lý Nhãn nổi bật</h1>
-              <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-400">
+              <span className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-900 dark:bg-vca-950 dark:text-vca-400 rounded-md border px-2 py-0.5 text-xs font-semibold">
                 {badges.length} nhãn
               </span>
             </div>
@@ -231,7 +253,7 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
                   variant="ghost"
                   size="icon"
                   onClick={() => revalidate()}
-                  className="h-9 w-9 cursor-pointer rounded-lg border border-gray-200 bg-white text-gray-700 transition-colors hover:border-amber-500 hover:bg-amber-50 hover:text-amber-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-amber-500/10 dark:hover:text-amber-400"
+                  className="hover:border-vca-500 hover:bg-vca-50 hover:text-vca-600 dark:hover:bg-vca-500/10 dark:hover:text-vca-400 h-9 w-9 cursor-pointer rounded-lg border border-gray-200 bg-white text-gray-700 transition-colors dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
                 >
                   <RefreshCw className="h-4 w-4" />
                 </Button>
@@ -247,7 +269,7 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
                 createForm.setFieldValue('color', '#f59e0b');
                 setCreateOpen(true);
               }}
-              className="h-9 cursor-pointer gap-2 rounded-lg bg-amber-500 px-4 text-xs font-semibold text-white shadow-xs hover:bg-amber-600"
+              className="bg-vca-500 hover:bg-vca-600 h-9 cursor-pointer gap-2 rounded-lg px-4 text-xs font-semibold text-white shadow-xs"
             >
               <Plus className="h-4 w-4" /> Thêm nhãn mới
             </Button>
@@ -255,7 +277,7 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
         </div>
 
         {/* KPI */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
           <Card className="rounded-xl border-0 shadow-sm dark:bg-[#161b22]">
             <CardContent className="p-4">
               <div className="text-muted-foreground text-xs font-medium">Tổng nhãn</div>
@@ -264,8 +286,16 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
           </Card>
           <Card className="rounded-xl border-0 shadow-sm dark:bg-[#161b22]">
             <CardContent className="p-4">
-              <div className="text-muted-foreground text-xs font-medium">Nhãn có màu</div>
-              <div className="mt-1 text-2xl font-bold text-amber-500">{badges.filter((b) => b.color).length}</div>
+              <div className="text-muted-foreground text-xs font-medium">Đang sử dụng</div>
+              <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+                {badges.filter((b) => b.productCount > 0).length}
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="rounded-xl border-0 shadow-sm dark:bg-[#161b22]">
+            <CardContent className="p-4">
+              <div className="text-muted-foreground text-xs font-medium">Chưa sử dụng</div>
+              <div className="mt-1 text-2xl font-bold text-gray-400">{badges.filter((b) => b.productCount === 0).length}</div>
             </CardContent>
           </Card>
         </div>
@@ -279,6 +309,46 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
           </div>
         )}
 
+        {/* Filters */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 items-center gap-2">
+            <div className="relative max-w-sm flex-1">
+              <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+              <Input
+                placeholder="Tìm nhãn theo tên..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-9 pl-9 text-xs"
+              />
+            </div>
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => {
+                setStatusFilter(v as any);
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-[150px] text-xs">
+                <SelectValue placeholder="Trạng thái" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">
+                  Tất cả trạng thái
+                </SelectItem>
+                <SelectItem value="ACTIVE" className="text-xs">
+                  Đang hoạt động
+                </SelectItem>
+                <SelectItem value="INACTIVE" className="text-xs">
+                  Đang ẩn
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
         {/* Table */}
         <Card className="overflow-hidden rounded-xl border-0 shadow-sm dark:bg-[#161b22]">
           <CardContent className="p-0">
@@ -291,12 +361,17 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
                     <th className="px-4 py-3">Tên nhãn</th>
                     <th className="px-4 py-3">Màu sắc</th>
                     <th className="px-4 py-3 text-center">Trạng thái</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
+                    <th className="px-4 py-3 text-center">Sản phẩm</th>
+                    <th className="w-14 px-4 py-3" aria-label="Thao tác" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white dark:divide-white/5 dark:bg-transparent">
                   {pagedBadges.map((badge, index) => (
-                    <tr key={badge.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5">
+                    <tr
+                      key={badge.id}
+                      onClick={() => openEdit(badge)}
+                      className="group cursor-pointer transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"
+                    >
                       <td className="text-muted-foreground px-4 py-3 text-center font-mono font-medium">
                         {(currentPage - 1) * PAGE_SIZE + index + 1}
                       </td>
@@ -324,63 +399,43 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-center">
-                        {badge.status === 'ACTIVE' ? (
-                          <Badge className="border-0 bg-emerald-50 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
-                            Hoạt động
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="secondary"
-                            className="bg-gray-100 text-[11px] font-semibold text-gray-700 dark:bg-white/10 dark:text-gray-300"
-                          >
-                            Ẩn
-                          </Badge>
-                        )}
+                        <StatusBadge status={badge.status} />
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 rounded-lg hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-900/30"
-                                onClick={() => openEdit(badge)}
-                              >
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>Chỉnh sửa nhãn</p>
-                            </TooltipContent>
-                          </Tooltip>
-
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 rounded-lg text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/30"
-                                onClick={() => openDelete(badge)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>Xóa nhãn</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </div>
+                      <td className="px-4 py-3 text-center">
+                        <Badge
+                          className={`text-[11px] font-semibold ${
+                            badge.productCount > 0
+                              ? 'border-0 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
+                              : 'border border-gray-200 bg-gray-50 text-gray-500 dark:border-white/10 dark:bg-white/5 dark:text-gray-400'
+                          }`}
+                        >
+                          {badge.productCount}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <RowActions
+                          label={`Thao tác với ${badge.name}`}
+                          actions={[
+                            { label: 'Chỉnh sửa nhãn', icon: <Edit className="h-4 w-4" />, onSelect: () => openEdit(badge) },
+                            {
+                              label: 'Xoá nhãn',
+                              icon: <Trash2 className="h-4 w-4" />,
+                              destructive: true,
+                              separated: true,
+                              onSelect: () => openDelete(badge),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
 
-                  {badges.length === 0 && (
+                  {filteredBadges.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="text-muted-foreground py-16 text-center">
+                      <td colSpan={7} className="text-muted-foreground py-16 text-center">
                         <div className="flex flex-col items-center gap-2">
                           <ShieldCheck className="h-8 w-8 opacity-30" />
-                          <p>Chưa có nhãn nào. Hãy tạo nhãn đầu tiên!</p>
+                          <p>Không tìm thấy nhãn nào.</p>
                         </div>
                       </td>
                     </tr>
@@ -389,68 +444,46 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
               </table>
             </div>
 
-            {/* ── Pagination Footer ── */}
-            <div className="flex flex-col items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 sm:flex-row dark:border-white/10">
-              <p className="text-muted-foreground text-xs">
-                {badges.length === 0 ? (
-                  'Chưa có nhãn nào'
-                ) : (
-                  <>
-                    Hiển thị{' '}
-                    <span className="font-semibold text-gray-700 dark:text-white">
-                      {Math.min((currentPage - 1) * PAGE_SIZE + 1, badges.length)}–
-                      {Math.min(currentPage * PAGE_SIZE, badges.length)}
-                    </span>{' '}
-                    trong tổng số <span className="font-semibold text-gray-700 dark:text-white">{badges.length}</span> nhãn
-                  </>
-                )}
-              </p>
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 rounded-lg border border-gray-200 dark:border-white/10"
-                  disabled={currentPage <= 1 || badges.length === 0}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                {Array.from({ length: Math.max(1, Math.min(5, totalPages)) }, (_, i) => {
-                  const p =
-                    totalPages <= 5
-                      ? i + 1
-                      : currentPage <= 3
-                        ? i + 1
-                        : currentPage >= totalPages - 2
-                          ? totalPages - 4 + i
-                          : currentPage - 2 + i;
-                  return (
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-gray-200/80 px-4 py-3 dark:border-white/10">
+                <div className="text-muted-foreground text-xs">
+                  Hiển thị {(currentPage - 1) * PAGE_SIZE + 1} - {Math.min(currentPage * PAGE_SIZE, filteredBadges.length)} /{' '}
+                  {filteredBadges.length} nhãn
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  {Array.from({ length: totalPages }).map((_, i) => (
                     <Button
-                      key={p}
-                      size="icon"
-                      disabled={badges.length === 0}
-                      className={`h-8 w-8 rounded-lg text-xs ${
-                        p === currentPage
-                          ? 'bg-amber-500 text-white hover:bg-amber-600'
-                          : 'border border-gray-200 bg-white text-gray-700 hover:border-amber-500 hover:bg-amber-50 dark:border-white/10 dark:bg-transparent dark:text-gray-300'
-                      }`}
-                      onClick={() => setCurrentPage(p)}
+                      key={i + 1}
+                      variant={currentPage === i + 1 ? 'default' : 'outline'}
+                      size="sm"
+                      className={`h-8 w-8 p-0 text-xs ${currentPage === i + 1 ? 'bg-vca-500 hover:bg-vca-600 text-white' : ''}`}
+                      onClick={() => setCurrentPage(i + 1)}
                     >
-                      {p}
+                      {i + 1}
                     </Button>
-                  );
-                })}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 rounded-lg border border-gray-200 dark:border-white/10"
-                  disabled={currentPage >= totalPages || badges.length === 0}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
+                  ))}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </CardContent>
         </Card>
 
@@ -459,23 +492,29 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Plus className="h-4 w-4 text-amber-500" />
+                <Plus className="text-vca-500 h-4 w-4" />
                 Thêm nhãn mới
               </DialogTitle>
-              <DialogDescription>Tạo nhãn để gắn lên sản phẩm nổi bật trong cửa hàng.</DialogDescription>
+              <DialogDescription>Nhãn này có thể được gắn vào sản phẩm để thu hút sự chú ý.</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleCreate} className="space-y-4 pt-2">
               <div className="flex flex-col gap-1">
                 <Label className="text-xs font-medium text-gray-600 dark:text-gray-400">
                   Tên nhãn <span className="text-red-500">*</span>
                 </Label>
-                <Input placeholder="Ví dụ: HOT, NEW, SALE, LIMITED..." {...createForm.getInputProps('name')} />
+                <Input placeholder="Ví dụ: HOT, NEW, LIMITED, SALE..." {...createForm.getInputProps('name')} />
                 {createForm.errors.name && <p className="text-[11px] font-medium text-red-500">{createForm.errors.name}</p>}
               </div>
 
               <div className="flex flex-col gap-1">
                 <Label className="text-xs font-medium text-gray-600 dark:text-gray-400">Màu sắc</Label>
-                <ColorPicker value={createForm.values.color} onChange={(c) => createForm.setFieldValue('color', c)} />
+                <ColorPicker value={createForm.values.color} onChange={(color) => createForm.setFieldValue('color', color)} />
+              </div>
+
+              {/* Preview */}
+              <div className="flex items-center gap-3 rounded-lg border border-gray-100 bg-gray-50/50 p-3 dark:border-white/5 dark:bg-white/5">
+                <span className="text-muted-foreground text-xs">Xem trước:</span>
+                <BadgePreview name={createForm.values.name} color={createForm.values.color} />
               </div>
 
               <div className="flex flex-col gap-1">
@@ -498,20 +537,12 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
                 </Select>
               </div>
 
-              {/* Live Preview */}
-              <div className="flex flex-col gap-1">
-                <Label className="text-xs font-medium text-gray-600 dark:text-gray-400">Xem trước</Label>
-                <div className="flex min-h-[40px] items-center rounded-lg border border-gray-200 px-3 dark:border-white/10">
-                  <BadgePreview name={createForm.values.name} color={createForm.values.color} />
-                </div>
-              </div>
-
               <DialogFooter className="gap-2">
                 <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                   Hủy
                 </Button>
-                <Button type="submit" disabled={isSubmitting} className="bg-amber-500 text-white hover:bg-amber-600">
-                  {isSubmitting ? 'Đang lưu...' : 'Tạo nhãn'}
+                <Button type="submit" disabled={isSubmitting} className="bg-vca-500 hover:bg-vca-600 text-white">
+                  {isSubmitting ? 'Đang tạo...' : 'Tạo nhãn'}
                 </Button>
               </DialogFooter>
             </form>
@@ -523,7 +554,7 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Edit className="h-4 w-4 text-amber-500" />
+                <Edit className="text-vca-500 h-4 w-4" />
                 Chỉnh sửa nhãn
               </DialogTitle>
               <DialogDescription>Cập nhật thông tin cho nhãn "{editTarget?.name}".</DialogDescription>
@@ -539,7 +570,13 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
 
               <div className="flex flex-col gap-1">
                 <Label className="text-xs font-medium text-gray-600 dark:text-gray-400">Màu sắc</Label>
-                <ColorPicker value={editForm.values.color} onChange={(c) => editForm.setFieldValue('color', c)} />
+                <ColorPicker value={editForm.values.color} onChange={(color) => editForm.setFieldValue('color', color)} />
+              </div>
+
+              {/* Preview */}
+              <div className="flex items-center gap-3 rounded-lg border border-gray-100 bg-gray-50/50 p-3 dark:border-white/5 dark:bg-white/5">
+                <span className="text-muted-foreground text-xs">Xem trước:</span>
+                <BadgePreview name={editForm.values.name} color={editForm.values.color} />
               </div>
 
               <div className="flex flex-col gap-1">
@@ -562,19 +599,11 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
                 </Select>
               </div>
 
-              {/* Live Preview */}
-              <div className="flex flex-col gap-1">
-                <Label className="text-xs font-medium text-gray-600 dark:text-gray-400">Xem trước</Label>
-                <div className="flex min-h-[40px] items-center rounded-lg border border-gray-200 px-3 dark:border-white/10">
-                  <BadgePreview name={editForm.values.name} color={editForm.values.color} />
-                </div>
-              </div>
-
               <DialogFooter className="gap-2">
                 <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
                   Hủy
                 </Button>
-                <Button type="submit" disabled={isSubmitting} className="bg-amber-500 text-white hover:bg-amber-600">
+                <Button type="submit" disabled={isSubmitting} className="bg-vca-500 hover:bg-vca-600 text-white">
                   {isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}
                 </Button>
               </DialogFooter>
@@ -583,35 +612,34 @@ export default function AdminBadgesPage({ loaderData }: Route.ComponentProps) {
         </Dialog>
 
         {/* ── Delete Confirm Dialog ── */}
-        <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-red-600">
-                <Trash2 className="h-4 w-4" />
-                Xóa nhãn
-              </DialogTitle>
-              <DialogDescription className="pt-1">
-                Bạn có chắc muốn xóa nhãn <BadgePreview name={deleteTarget?.name || ''} color={deleteTarget?.color || '#f59e0b'} />?
-                Hành động này không thể hoàn tác.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setDeleteOpen(false)}>
-                Hủy
-              </Button>
-              <Button variant="destructive" disabled={isDeleting} onClick={handleDelete} className="gap-2">
-                {isDeleting ? (
-                  'Đang xóa...'
-                ) : (
-                  <>
-                    <Trash2 className="h-3.5 w-3.5" /> Xóa nhãn
-                  </>
+        <ConfirmDialog
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          title="Xác nhận xóa nhãn"
+          description={
+            deleteTarget ? (
+              <div className="space-y-2">
+                <p>
+                  Bạn có chắc muốn xóa nhãn{' '}
+                  <span className="font-semibold text-gray-900 dark:text-white">"{deleteTarget.name}"</span>?
+                </p>
+                {deleteTarget.productCount > 0 && (
+                  <p className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-900 dark:bg-vca-950 dark:text-vca-400 rounded-lg border p-2.5 text-xs">
+                    ⚠️ Nhãn này đang được gắn cho <strong>{deleteTarget.productCount} sản phẩm</strong>. Vui lòng gỡ nhãn khỏi sản
+                    phẩm trước khi xóa.
+                  </p>
                 )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              </div>
+            ) : null
+          }
+          confirmLabel={isDeleting ? 'Đang xóa...' : 'Xóa nhãn'}
+          variant="destructive"
+          loading={isDeleting}
+          onConfirm={handleDelete}
+        />
       </div>
     </TooltipProvider>
   );
 }
+
+export const meta = () => [{ title: 'Nhãn nổi bật — VCA TCG Admin' }];

@@ -150,7 +150,7 @@ export function InvoiceModal({
             </div>
             <h2 className="mb-2 text-2xl font-bold dark:text-white">Đặt hàng thành công!</h2>
             <p className="mb-6 text-gray-500 dark:text-gray-400">
-              Cảm ơn bạn đã mua sắm tại CardVault. <br /> Hóa đơn đã được gửi đến email của bạn.
+              Cảm ơn bạn đã mua sắm tại VCA TCG. <br /> Hóa đơn đã được gửi đến email của bạn.
             </p>
             <div className="mb-6 flex items-center justify-center gap-2 rounded-lg bg-gray-50 p-3 text-sm text-gray-700 dark:bg-white/5 dark:text-gray-300">
               <Mail className="h-4 w-4" />

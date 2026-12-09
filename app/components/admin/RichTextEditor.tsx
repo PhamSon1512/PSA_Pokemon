@@ -236,7 +236,7 @@ function ToolbarBtn({ label, icon, onClick }: { label: string; icon: React.React
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 w-7 rounded-md p-0 text-gray-600 transition-colors hover:bg-amber-50 hover:text-amber-600 dark:text-gray-400 dark:hover:bg-amber-500/10 dark:hover:text-amber-400"
+          className="hover:bg-vca-50 hover:text-vca-600 dark:hover:bg-vca-500/10 dark:hover:text-vca-400 h-7 w-7 rounded-md p-0 text-gray-600 transition-colors dark:text-gray-400"
           onClick={onClick}
         >
           {icon}
@@ -416,7 +416,7 @@ export function RichTextEditor({ value, onChange, error }: RichTextEditorProps) 
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-7 w-7 rounded-md p-0 text-gray-600 transition-colors hover:bg-amber-50 hover:text-amber-600 dark:text-gray-400 dark:hover:bg-amber-500/10 dark:hover:text-amber-400"
+                        className="hover:bg-vca-50 hover:text-vca-600 dark:hover:bg-vca-500/10 dark:hover:text-vca-400 h-7 w-7 rounded-md p-0 text-gray-600 transition-colors dark:text-gray-400"
                         onClick={() => fileInputRef.current?.click()}
                       >
                         <ImageIcon className="h-3.5 w-3.5" />
@@ -431,7 +431,7 @@ export function RichTextEditor({ value, onChange, error }: RichTextEditorProps) 
                 </div>
               ) : (
                 <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
-                  <Code className="h-3.5 w-3.5 text-amber-500" />
+                  <Code className="text-vca-500 h-3.5 w-3.5" />
                   Chỉnh sửa mã HTML trực tiếp
                 </div>
               )}
@@ -458,7 +458,7 @@ export function RichTextEditor({ value, onChange, error }: RichTextEditorProps) 
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
                   onClick={handleEditorClick}
-                  className="min-h-[200px] p-4 text-sm focus:outline-none dark:text-gray-200 [&_a]:cursor-pointer [&_a]:text-blue-600 [&_a]:underline [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_hr]:my-3 [&_hr]:border-gray-200 [&_img]:max-w-full [&_img]:cursor-pointer [&_img]:rounded-lg [&_img]:hover:ring-2 [&_img]:hover:ring-amber-400 [&_li]:mb-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
+                  className="[&_img]:hover:ring-vca-400 min-h-[200px] p-4 text-sm focus:outline-none dark:text-gray-200 [&_a]:cursor-pointer [&_a]:text-blue-600 [&_a]:underline [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_hr]:my-3 [&_hr]:border-gray-200 [&_img]:max-w-full [&_img]:cursor-pointer [&_img]:rounded-lg [&_img]:hover:ring-2 [&_li]:mb-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
                 />
                 {resizingImg && (
                   <ImageResizer
@@ -488,7 +488,7 @@ export function RichTextEditor({ value, onChange, error }: RichTextEditorProps) 
                 value={htmlValue}
                 onChange={handleHtmlChange}
                 placeholder="<p>Nhập mã HTML mô tả sản phẩm ở đây...</p>"
-                className="min-h-[200px] rounded-none border-0 font-mono text-xs focus-visible:ring-0 dark:bg-[#111827] dark:text-amber-400"
+                className="dark:text-vca-400 min-h-[200px] rounded-none border-0 font-mono text-xs focus-visible:ring-0 dark:bg-[#111827]"
                 style={{ resize: 'vertical' }}
               />
               <div className="flex items-center justify-end border-t border-gray-100 px-3 py-1.5 dark:border-white/10">

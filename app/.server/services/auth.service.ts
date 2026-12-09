@@ -58,10 +58,10 @@ export async function login(
   const passwordMatch = await comparePassword(password, user?.password ?? (await getDummyHash()));
 
   if (!user || !passwordMatch) {
-    throw new AuthenticationError('Invalid credentials', 'UNAUTHORIZED');
+    throw new AuthenticationError('Email/số điện thoại hoặc mật khẩu không đúng', 'UNAUTHORIZED');
   }
-  if (user.deletedAt) {
-    throw new AuthenticationError('Account has been deactivated', 'UNAUTHORIZED');
+  if (user.deletedAt || user.status === 'LOCKED') {
+    throw new AuthenticationError('Tài khoản đã bị khóa hoặc vô hiệu hóa', 'UNAUTHORIZED');
   }
 
   const tokens = await issueTokens(buildJwtPayload(user), jwtSecret);
@@ -89,7 +89,7 @@ export async function register(
   },
 ): Promise<{ token: string; user: SafeUser }> {
   if (input.password.length < 8) {
-    throw new ValidationError('Password must be at least 8 characters', 'VALIDATION_FAILED');
+    throw new ValidationError('Mật khẩu phải có ít nhất 8 ký tự', 'VALIDATION_FAILED');
   }
 
   // Only block if a non-deleted user already has this email
@@ -153,8 +153,8 @@ export async function refreshAccessToken(
     throw new AuthenticationError('Invalid refresh token', 'UNAUTHORIZED');
   }
 
-  if (user.deletedAt) {
-    throw new AuthenticationError('Account has been deactivated', 'UNAUTHORIZED');
+  if (user.deletedAt || user.status === 'LOCKED') {
+    throw new AuthenticationError('Tài khoản đã bị khóa hoặc vô hiệu hóa', 'UNAUTHORIZED');
   }
 
   const tokens = await issueTokens(buildJwtPayload(user), jwtSecret);
@@ -172,4 +172,84 @@ export async function getMe(db: DrizzleDb, userId: string): Promise<SafeUser> {
   if (!user || user.deletedAt) throw new NotFoundError('User');
 
   return toSafeUser(user);
+}
+
+// ─── Self-service profile ────────────────────────────────────────────────────
+
+export type MyProfile = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  avatar: string | null;
+  detailedAddress: string | null;
+  role: string | null;
+};
+
+function toMyProfile(u: typeof users.$inferSelect): MyProfile {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    phone: u.phone,
+    avatar: u.avatar ?? null,
+    detailedAddress: u.detailedAddress ?? null,
+    role: u.role ?? null,
+  };
+}
+
+async function getActiveUserRow(db: DrizzleDb, userId: string) {
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!user || user.deletedAt) throw new NotFoundError('User');
+  if (user.status === 'LOCKED') throw new AuthenticationError('Tài khoản đã bị khóa', 'UNAUTHORIZED');
+  return user;
+}
+
+/**
+ * Update the caller's own editable fields. Email, phone and role are never touched here:
+ * the input type does not carry them and the route schema is strict.
+ */
+export async function updateMyProfile(
+  db: DrizzleDb,
+  userId: string,
+  input: { name: string; detailedAddress?: string; avatar?: string },
+): Promise<MyProfile> {
+  await getActiveUserRow(db, userId);
+  const patch: Partial<typeof users.$inferInsert> = { name: input.name.trim(), updatedAt: new Date() };
+  if (input.detailedAddress !== undefined) patch.detailedAddress = input.detailedAddress.trim() || null;
+  if (input.avatar !== undefined) patch.avatar = input.avatar.trim() || null;
+  const [row] = await db.update(users).set(patch).where(eq(users.id, userId)).returning();
+  return toMyProfile(row);
+}
+
+/**
+ * Change the caller's password. Verifies the current one, rejects re-use, then rotates the
+ * refresh token so every other session dies; the caller gets a fresh token pair.
+ */
+export async function changeMyPassword(
+  db: DrizzleDb,
+  jwtSecret: string,
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<AuthTokens> {
+  const user = await getActiveUserRow(db, userId);
+  if (!(await comparePassword(currentPassword, user.password))) {
+    throw new ValidationError('Mật khẩu hiện tại không đúng', 'VALIDATION_FAILED', { field: 'currentPassword' });
+  }
+  if (await comparePassword(newPassword, user.password)) {
+    throw new ValidationError('Mật khẩu mới phải khác mật khẩu hiện tại', 'VALIDATION_FAILED', { field: 'newPassword' });
+  }
+  const hashed = await hashPassword(newPassword);
+  const tokens = await issueTokens(buildJwtPayload(user), jwtSecret);
+  await db
+    .update(users)
+    .set({ password: hashed, refreshToken: tokens.refreshToken, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  return tokens;
+}
+
+/** Own profile for the account page (includes phone and avatar, never password/token). */
+export async function getMyProfile(db: DrizzleDb, userId: string): Promise<MyProfile> {
+  return toMyProfile(await getActiveUserRow(db, userId));
 }

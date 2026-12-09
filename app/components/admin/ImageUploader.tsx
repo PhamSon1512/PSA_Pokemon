@@ -145,17 +145,17 @@ export function ImageUploader({ images, onChange, maxImages = 5, error }: ImageU
           onClick={() => fileInputRef.current?.click()}
           className={`border-line flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 transition-all ${
             isDragging
-              ? 'scale-[1.01] border-amber-500 bg-amber-500/10'
-              : 'bg-gray-50/50 hover:border-amber-500 hover:bg-amber-500/5 dark:bg-white/5 dark:hover:bg-amber-500/10'
+              ? 'border-vca-500 bg-vca-500/10 scale-[1.01]'
+              : 'hover:border-vca-500 hover:bg-vca-500/5 dark:hover:bg-vca-500/10 bg-gray-50/50 dark:bg-white/5'
           }`}
         >
           <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFileSelect} />
-          <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-amber-500/10 text-amber-500">
+          <div className="bg-vca-500/10 text-vca-500 mb-3 grid h-12 w-12 place-items-center rounded-2xl">
             <UploadCloud className="h-6 w-6" />
           </div>
           <div className="text-center">
             <p className="text-sm font-bold dark:text-white">
-              Kéo & thả tập tin ảnh vào đây, hoặc <span className="text-amber-500 underline">duyệt từ máy tính</span>
+              Kéo & thả tập tin ảnh vào đây, hoặc <span className="text-vca-500 underline">duyệt từ máy tính</span>
             </p>
             <p className="text-muted-foreground mt-1 text-xs">Hỗ trợ PNG, JPG, WEBP, GIF (Tối đa 5MB / ảnh)</p>
           </div>
@@ -178,7 +178,7 @@ export function ImageUploader({ images, onChange, maxImages = 5, error }: ImageU
 
               {/* Cover Badge */}
               {index === 0 ? (
-                <Badge className="absolute top-2 left-2 border-0 bg-amber-500 text-[10px] font-bold text-white shadow">
+                <Badge className="bg-vca-500 absolute top-2 left-2 border-0 text-[10px] font-bold text-white shadow">
                   <Star className="mr-1 h-3 w-3 fill-white" /> Ảnh bìa
                 </Badge>
               ) : (
@@ -210,7 +210,7 @@ export function ImageUploader({ images, onChange, maxImages = 5, error }: ImageU
                     <Button
                       type="button"
                       size="sm"
-                      className="h-7 w-full bg-amber-500 text-[11px] font-bold text-white hover:bg-amber-600"
+                      className="bg-vca-500 hover:bg-vca-600 h-7 w-full text-[11px] font-bold text-white"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleSetCover(index);

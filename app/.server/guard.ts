@@ -1,7 +1,11 @@
 import type { AppLoadContext } from 'react-router';
 import type { AuthUser } from './types';
 import { redirect } from 'react-router';
+import { eq } from 'drizzle-orm';
 import { refreshAccessToken } from '~/.server/services';
+import { effectiveRole, isAdminRole, isSuperadmin } from '~/lib/roles';
+import { users } from '~/models';
+import { roleCanEnterAdmin, staffMayUse } from './admin-access';
 import { getDb } from './db';
 import { verifyJwt } from './jwt';
 import { enforce, ensurePolicies, httpMethodToAct, isPoliciesLoaded, normaliseResource } from './rbac';
@@ -106,7 +110,7 @@ export function requirePermissionFor(user: AuthUser, resource: string, action: s
  */
 export function requireAdmin(user: AuthUser): void {
   // 403 Forbidden — user IS authenticated but lacks the admin role
-  if (user.role !== 'admin') throw forbidden('Admin access required');
+  if (!isAdminRole(user.role)) throw forbidden('Admin access required');
 }
 
 // ─── SSR page guard ───────────────────────────────────────────────────────────
@@ -152,5 +156,85 @@ export async function requireAuthSession(request: Request, context: AppLoadConte
       clearAuthCookies().forEach((c) => responseHeaders.append('Set-Cookie', c));
       throw redirect('/login', { headers: responseHeaders });
     }
+  }
+}
+
+/** "/admin/orders/123.data" → "/admin/orders/123"; null for non-admin URLs. */
+function adminPagePath(pathname: string): string | null {
+  const p =
+    pathname
+      .replace(/\.data$/, '')
+      .replace(/\/_index$/, '')
+      .replace(/\/+$/, '') || '/';
+  return p === '/admin' || p.startsWith('/admin/') ? p : null;
+}
+
+/**
+ * SSR guard for admin pages. Authenticates the session, then requires RBAC access to the admin API area.
+ * Every admin loader/action MUST call this itself — a parent layout loader does not protect child loaders.
+ * Non-admin users are sent to /login (redirect() takes no 403 status).
+ */
+export async function requireAdminSession(request: Request, context: AppLoadContext): Promise<AuthSessionResult> {
+  const result = await requireAuthSession(request, context);
+  const db = getDb(context);
+  // Role/status from the DB so demoting or locking an admin takes effect on the next page load.
+  const [row] = await db
+    .select({ role: users.role, status: users.status, deletedAt: users.deletedAt })
+    .from(users)
+    .where(eq(users.id, result.user.id))
+    .limit(1);
+  const role = effectiveRole(row);
+  await ensurePolicies(db);
+  if (!role || !roleCanEnterAdmin(role)) {
+    throw redirect('/login', result.headers ? { headers: result.headers } : undefined);
+  }
+  // Custom staff roles: only the sections their permissions cover (admin/superadmin unchanged).
+  if (!isAdminRole(role)) {
+    const path = adminPagePath(new URL(request.url).pathname);
+    if (path && !staffMayUse(role, path, request.method.toUpperCase())) {
+      throw redirect('/admin', result.headers ? { headers: result.headers } : undefined);
+    }
+  }
+  return { ...result, user: { ...result.user, role } };
+}
+
+/**
+ * Superadmin check that trusts the DATABASE, not the JWT: a demoted account's still-valid
+ * access token must not keep superadmin powers. Throws a 403 Response.
+ */
+export async function requireSuperadmin(db: any, user: { id: string }): Promise<void> {
+  const [row] = await db
+    .select({ role: users.role, status: users.status, deletedAt: users.deletedAt })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .limit(1);
+  if (!row || row.deletedAt || row.status === 'LOCKED' || !isSuperadmin(row.role)) {
+    throw forbidden('Chỉ quản trị hệ thống được thực hiện thao tác này');
+  }
+}
+
+/** SSR guard for superadmin-only admin pages. Admins are sent back to /admin. */
+export async function requireSuperadminSession(request: Request, context: AppLoadContext): Promise<AuthSessionResult> {
+  const result = await requireAdminSession(request, context);
+  try {
+    await requireSuperadmin(getDb(context), result.user);
+  } catch {
+    throw redirect('/admin', result.headers ? { headers: result.headers } : undefined);
+  }
+  return result;
+}
+
+/**
+ * Optional SSR session: returns the user id from a valid access-token cookie, or null for guests.
+ * Never redirects and never refreshes — for public pages that only personalise (e.g. wallet balance).
+ */
+export async function getOptionalUserId(request: Request, context: AppLoadContext): Promise<string | null> {
+  const token = parseCookie(request.headers.get('Cookie'), TOKEN_COOKIE);
+  if (!token) return null;
+  try {
+    const payload = await verifyJwt(token, context.cloudflare.env.JWT_SECRET, 'access');
+    return payload.sub ?? null;
+  } catch {
+    return null;
   }
 }

@@ -19,5 +19,10 @@ worker-configuration.d.ts
 .claude/skills/gitnexus
 CLAUDE.md
 AGENTS.md
-migrations/*.sql
 coverage
+
+# Local scratch / notes
+.superpowers/
+CLAUDE_HANDOFF.md
+baseline-typecheck.txt
+VCA_Mystery_Card_Demo.html

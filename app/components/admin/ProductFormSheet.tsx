@@ -186,7 +186,7 @@ export function ProductFormSheet({ open, onOpenChange, initialValues, onSuccess 
           {/* Header */}
           <SheetHeader className="border-b bg-gray-50/80 p-6 dark:border-white/10 dark:bg-white/5">
             <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-2xl bg-amber-500/10 text-amber-500">
+              <div className="bg-vca-500/10 text-vca-500 grid h-10 w-10 place-items-center rounded-2xl">
                 <Package className="h-5 w-5" />
               </div>
               <div>
@@ -242,7 +242,7 @@ export function ProductFormSheet({ open, onOpenChange, initialValues, onSuccess 
                   <Label htmlFor="slug" className="text-sm font-semibold">
                     Slug đường dẫn (URL) <span className="text-red-500">*</span>
                   </Label>
-                  <div className="flex rounded-xl border focus-within:ring-1 focus-within:ring-amber-500">
+                  <div className="focus-within:ring-vca-500 flex rounded-xl border focus-within:ring-1">
                     <span className="text-muted-foreground flex items-center rounded-l-xl bg-gray-100 px-3 text-xs font-medium dark:bg-white/10">
                       https://cardvault.vn/products/
                     </span>
@@ -367,7 +367,7 @@ export function ProductFormSheet({ open, onOpenChange, initialValues, onSuccess 
                 {/* Badges Chips */}
                 <div className="space-y-2 pt-2">
                   <Label className="flex items-center gap-1.5 text-sm font-semibold">
-                    <Sparkles className="h-4 w-4 text-amber-500" /> Nhãn hiển thị nổi bật (Badges)
+                    <Sparkles className="text-vca-500 h-4 w-4" /> Nhãn hiển thị nổi bật (Badges)
                   </Label>
                   <div className="flex flex-wrap gap-2">
                     {AVAILABLE_BADGES.map((b) => {
@@ -379,7 +379,7 @@ export function ProductFormSheet({ open, onOpenChange, initialValues, onSuccess 
                           onClick={() => handleBadgeToggle(b)}
                           className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
                             isSelected
-                              ? 'border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              ? 'border-vca-500 bg-vca-500/10 text-vca-600 dark:text-vca-400'
                               : 'border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100 dark:border-white/10 dark:bg-white/5 dark:text-gray-300'
                           }`}
                         >
@@ -440,7 +440,7 @@ export function ProductFormSheet({ open, onOpenChange, initialValues, onSuccess 
               <Button
                 type="submit"
                 disabled={submitting}
-                className="gap-2 rounded-xl bg-amber-500 font-bold text-white shadow-md hover:bg-amber-600"
+                className="bg-vca-500 hover:bg-vca-600 gap-2 rounded-xl font-bold text-white shadow-md"
               >
                 <Save className="h-4 w-4" />
                 {submitting ? 'Đang lưu sản phẩm...' : isEditing ? 'Lưu thay đổi' : 'Tạo mới sản phẩm'}

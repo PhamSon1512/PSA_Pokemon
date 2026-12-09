@@ -1,6 +1,7 @@
 import type { DrizzleDb } from '../db';
 import { createId } from '@paralleldrive/cuid2';
 import { and, eq } from 'drizzle-orm';
+import { catalogPairs, permKey } from '~/lib/rbac-catalog';
 import { permissions, rolePermissions, roles } from '~/models';
 import { invalidatePolicyCache } from '../rbac';
 
@@ -74,4 +75,31 @@ export async function seedRbac(db: DrizzleDb): Promise<void> {
   }
 
   invalidatePolicyCache();
+}
+
+/**
+ * Make sure every permission of the admin catalogue (app/lib/rbac-catalog.ts) exists in the
+ * permissions table. Idempotent and cheap (one select, inserts only what is missing).
+ * Returns a "METHOD::resource" → id map for the whole catalogue.
+ */
+export async function ensurePermissionCatalog(db: DrizzleDb): Promise<Map<string, string>> {
+  const existing = await db
+    .select({ id: permissions.id, resource: permissions.resource, action: permissions.action })
+    .from(permissions);
+  const map = new Map(existing.map((p) => [permKey(p), p.id]));
+  const missing = catalogPairs().filter((p) => !map.has(permKey(p)));
+  for (const p of missing) {
+    const id = createId();
+    await db
+      .insert(permissions)
+      .values({ id, resource: p.resource, action: p.action, description: `Bảng quyền quản trị: ${p.action} ${p.resource}` })
+      .onConflictDoNothing();
+  }
+  if (missing.length) {
+    const again = await db
+      .select({ id: permissions.id, resource: permissions.resource, action: permissions.action })
+      .from(permissions);
+    return new Map(again.map((p) => [permKey(p), p.id]));
+  }
+  return map;
 }

@@ -1,4 +1,4 @@
-@import 'tailwindcss/preflight';
+@import 'tailwindcss/preflight' layer(base);
 @import 'tailwindcss/theme';
 @import 'nprogress/nprogress.css';
 @import 'tw-animate-css';
@@ -9,10 +9,10 @@
 
 @theme {
   --font-sans:
-    'Open Sans', 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-    'Noto Color Emoji';
-  --font-heading: 'Poppins', 'Inter', sans-serif;
-  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    'Be Vietnam Pro', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+  --font-heading: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Noto Serif Display', 'Noto Serif', Georgia, serif;
+  --font-serif: 'Noto Serif Display', 'Noto Serif', Georgia, serif;
   --color-primary-50: #f0faf6;
   --color-primary-100: #e4f7ef;
   --color-primary-200: #bce8d3;
@@ -25,20 +25,59 @@
   --color-primary-900: #084a13;
   --color-primary-950: #03300a;
 
-  --color-brand-blue: #1e3a8a;
-  --color-brand-gold: #b45309;
+  /* ── VCA palette: navy + ruby lifted from the logo, gold foil as the luxury accent ── */
+  --color-vca-50: #eef3fb;
+  --color-vca-100: #dbe5f6;
+  --color-vca-200: #b8cbec;
+  --color-vca-300: #8ba8dd;
+  --color-vca-400: #5b80c8;
+  --color-vca-500: #2f5bb3;
+  --color-vca-600: #1f4797;
+  --color-vca-700: #17397d;
+  --color-vca-800: #122d63;
+  --color-vca-900: #0d2149;
+  --color-vca-950: #081530;
+
+  --color-ruby-50: #fdf0f1;
+  --color-ruby-100: #fbdde0;
+  --color-ruby-200: #f6b9bf;
+  --color-ruby-300: #ee8790;
+  --color-ruby-400: #e2525e;
+  --color-ruby-500: #d42735;
+  --color-ruby-600: #b8192a;
+  --color-ruby-700: #961424;
+  --color-ruby-800: #741221;
+  --color-ruby-900: #55101c;
+
+  --color-gold-100: #f7efdc;
+  --color-gold-200: #eedcb0;
+  --color-gold-300: #e2c483;
+  --color-gold-400: #d1aa5f;
+  --color-gold-500: #b98f44;
+  --color-gold-600: #957134;
+  --color-gold-700: #6f5428;
+
+  --color-ivory: #fbf8f2;
+  --color-ivory-2: #f4efe4;
+  --color-ink: #0f1c33;
+
+  --color-brand-blue: #17397d;
+  --color-brand-gold: #b98f44;
   --color-brand-slate: #f8fafc;
-  --color-brand: #f28a00;
-  --color-brand-2: #ffb13b;
-  --color-brand-dark: #b95a00;
-  --color-brand-soft: #fff6e8;
-  --color-deep: #111827;
-  --color-hero: #20262f;
-  
-  --color-text-main: #20232a;
-  --color-text-subtle: #69707d;
-  --color-line: #e8eaee;
-  
+  --color-brand: #17397d;
+  --color-brand-2: #2f5bb3;
+  --color-brand-dark: #0d2149;
+  --color-brand-light: #9db7ea;
+  --color-brand-soft: #eef3fb;
+  --color-brand-red: #d42735;
+  --color-brand-red-dark: #961424;
+  --color-deep: #0d1a30;
+  --color-hero: #0d2149;
+
+  --color-text-main: #16213a;
+  --color-text-subtle: #5f6a80;
+  --color-line: #e8ebf1;
+
   --radius-card: 18px;
 }
 
@@ -123,18 +162,18 @@ h6 {
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: #17397d;
+  --primary-foreground: #ffffff;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
+  --accent: #eef3fb;
+  --accent-foreground: #0d2149;
+  --destructive: #c81e2c;
+  --border: #e8ebf1;
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: #2f5bb3;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -142,28 +181,31 @@ h6 {
   --chart-5: oklch(0.769 0.188 70.08);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary: #17397d;
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* CardVault specific */
-  --bg-color: #f5f6f8;
+  /* VCA TCG specific */
+  --bg-color: #f6f4ef;
   --surface-color: #ffffff;
-  --shadow-custom: 0 12px 30px rgba(27,39,53,.08);
+  --shadow-custom: 0 12px 30px rgba(13,33,73,.08);
 }
 
 .dark {
+  /* Body copy, outline buttons and anything inheriting text-main must flip in dark mode. */
+  --color-text-main: #e6eaf3;
+  --color-line: rgb(255 255 255 / 0.1);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: #8ba8dd;
+  --primary-foreground: #081530;
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -173,7 +215,7 @@ h6 {
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: #5b80c8;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -227,4 +269,201 @@ h6 {
   .radius-card {
     border-radius: var(--radius-card);
   }
+}
+
+/* ── VCA Mystery Pack (homepage) ─────────────────────────────────────────── */
+@keyframes vca-slide-left {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes vca-slide-right {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes vca-pack-shake {
+  0%, 100% { transform: rotate(0) scale(1); }
+  20% { transform: rotate(-2deg) scale(1.02); }
+  40% { transform: rotate(2deg) scale(1.03); }
+  60% { transform: rotate(-1.5deg) scale(1.02); }
+  80% { transform: rotate(1deg) scale(1.01); }
+}
+@keyframes vca-card-reveal {
+  from { opacity: 0; transform: translateY(14px) rotateY(80deg); }
+  to { opacity: 1; transform: translateY(0) rotateY(0); }
+}
+.vca-marquee {
+  display: flex;
+  width: max-content;
+  gap: 13px;
+  padding: 0 12px;
+  animation: vca-slide-left 45s linear infinite;
+}
+.vca-marquee.vca-reverse {
+  animation-name: vca-slide-right;
+  animation-duration: 51s;
+}
+.vca-gallery:hover .vca-marquee {
+  animation-play-state: paused;
+}
+.vca-shake {
+  animation: vca-pack-shake 0.45s ease-in-out infinite;
+}
+.vca-reveal {
+  animation: vca-card-reveal 0.5s ease-out both;
+}
+.vca-stars {
+  background-image: radial-gradient(#fff 1px, transparent 1.6px), radial-gradient(#e6d09b 1px, transparent 1.8px);
+  background-size: 61px 61px, 107px 107px;
+  background-position: 2px 8px, 33px 23px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vca-marquee,
+  .vca-shake,
+  .vca-reveal {
+    animation: none;
+  }
+}
+
+/* ── Christmas season ─────────────────────────────────────────────────────── */
+@keyframes vca-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@keyframes vca-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+@keyframes vca-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.vca-twinkle {
+  animation: vca-twinkle 2.4s ease-in-out infinite;
+}
+.vca-sway {
+  transform-origin: 50% 0;
+  animation: vca-sway 5s ease-in-out infinite;
+}
+.vca-float {
+  animation: vca-float 6s ease-in-out infinite;
+}
+
+/* Gold foil text for display numbers and headings on dark sections */
+.vca-foil {
+  background: linear-gradient(100deg, #b98f44 0%, #f3dfa8 38%, #d1aa5f 55%, #fff3cf 72%, #b98f44 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Paper grain on ivory surfaces so large areas don't look flat */
+.vca-paper {
+  background-color: var(--color-ivory);
+  background-image: radial-gradient(rgba(13, 33, 73, 0.035) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vca-twinkle,
+  .vca-sway,
+  .vca-float {
+    animation: none;
+  }
+}
+
+/* Recent pulls: each new row flips up from below */
+@keyframes vca-flip-up {
+  from { opacity: 0; transform: translateY(60%) rotateX(-75deg); }
+  to { opacity: 1; transform: translateY(0) rotateX(0); }
+}
+.vca-flip-up {
+  transform-origin: 50% 100%;
+  animation: vca-flip-up 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+/* Floating chat buttons: soft radar waves */
+@keyframes vca-wave {
+  0% { transform: scale(0.92); opacity: 0.7; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+.vca-wave::before,
+.vca-wave::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--wave-radius, 9999px);
+  background: var(--wave, #0068ff);
+  z-index: -1;
+  animation: vca-wave 2.2s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+}
+.vca-wave::after {
+  animation-delay: 1.1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vca-flip-up,
+  .vca-wave::before,
+  .vca-wave::after {
+    animation: none;
+  }
+}
+
+/* Brand-navy text links are unreadable on dark surfaces: lift them to gold. */
+.dark .text-brand,
+.dark .text-brand-dark {
+  color: var(--color-gold-300);
+}
+
+/* Mystery reel: frame colour follows the card's rarity (--rc); the card under the marker lifts and glows. */
+.vca-reel-cell {
+  transition: transform 140ms ease-out, filter 140ms ease-out, opacity 400ms;
+}
+.vca-reel-cell[data-active] {
+  transform: scale(1.1);
+  filter: brightness(1.15);
+  z-index: 10;
+}
+.vca-reel-frame {
+  padding: 3px;
+  background: var(--rc);
+  box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.7);
+}
+.vca-reel-cell[data-active] .vca-reel-frame {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 26px 4px var(--rc);
+}
+.vca-reel-super {
+  padding: 3px;
+  background: conic-gradient(from var(--vca-spin, 0deg), #f6d77a, #ff6b8b, #9b7bff, #5fd3ff, #f6d77a);
+  box-shadow: 0 0 22px 2px rgba(246, 215, 122, 0.55);
+  animation: vca-super-spin 2.4s linear infinite;
+}
+.vca-reel-cell[data-active] .vca-reel-super {
+  box-shadow: 0 0 0 2px #fff, 0 0 36px 8px rgba(246, 215, 122, 0.8);
+}
+@property --vca-spin {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes vca-super-spin {
+  to { --vca-spin: 360deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vca-reel-super { animation: none; }
+}
+
+/* Admin: one typeface everywhere — serif/display/mono utilities fall back to the UI sans. */
+.admin-shell {
+  --font-serif: var(--font-sans);
+  --font-display: var(--font-sans);
+  font-family: var(--font-sans);
+}
+.admin-shell .font-serif,
+.admin-shell .font-display {
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
 }

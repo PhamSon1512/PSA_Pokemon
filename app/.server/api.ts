@@ -1,28 +1,53 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
+import { createMiddleware } from 'hono/factory';
+import { effectiveRole, isAdminRole } from '~/lib/roles';
 import {
+  auditLogs,
   badges,
   cards,
   categories,
+  featuredItems,
+  gradingEvents,
+  gradingItems,
+  gradingSubmissions,
   media,
+  notifications,
+  orderEvents,
   orderItems,
   orders,
+  paymentAccounts,
   permissions,
   posts,
+  productBadgeAssignments,
   products,
+  productVariants,
   rolePermissions,
   roles,
   schemaRelations,
   settings,
+  testimonials,
   users,
 } from '~/models';
-import { authLoginRoute, authRegisterRoute } from '~/openapi/auth-users.openapi';
-// ========================
-// BADGES
-// ========================
+import {
+  adminAssignRolePermissionRoute,
+  adminCreateRoleRoute,
+  adminDeleteRoleRoute,
+  adminGetRolePermissionsRoute,
+  adminListAuditLogsRoute,
+  adminListPermissionsRoute,
+  adminListRolesRoute,
+  adminListUsersEnterpriseRoute,
+  adminRevokeRolePermissionRoute,
+  adminToggleUserLockRoute,
+  adminUpdateUserRoleRoute,
+} from '~/openapi/admin-enterprise.openapi';
+import { authLoginRoute, authRegisterRoute, changePasswordRoute, updateMeRoute } from '~/openapi/auth-users.openapi';
 import {
   adminCreateBadgeRoute,
   adminDeleteBadgeRoute,
+  adminGetBadgeRoute,
   adminListBadgesRoute,
   adminUpdateBadgeRoute,
 } from '~/openapi/badges.openapi';
@@ -34,17 +59,84 @@ import {
   getPublicCardByCertRoute,
   searchPublicCardsRoute,
 } from '~/openapi/cards.openapi';
-// ========================
-// CATEGORIES
-// ========================
 import {
   adminCreateCategoryRoute,
   adminDeleteCategoryRoute,
+  adminGetCategoryRoute,
   adminListCategoriesRoute,
   adminUpdateCategoryRoute,
 } from '~/openapi/categories.openapi';
+import {
+  adminCreateFeaturedItemRoute,
+  adminDeleteFeaturedItemRoute,
+  adminListFeaturedItemsRoute,
+  adminReorderFeaturedItemsRoute,
+  getPublicFeaturedItemsRoute,
+} from '~/openapi/featured-items.openapi';
+import {
+  adminCertifyGradingRoute,
+  adminGetGradingSubmissionRoute,
+  adminListGradingSubmissionsRoute,
+  adminSetGradingFeeRoute,
+  adminSetGradingItemGradeRoute,
+  adminUpdateGradingStatusRoute,
+  cancelGradingSubmissionRoute,
+  createGradingSubmissionRoute,
+  getMyGradingSubmissionRoute,
+  listMyGradingSubmissionsRoute,
+  submitGradingSubmissionRoute,
+} from '~/openapi/grading.openapi';
+// ========================
+// CATEGORIES
+// ========================
+
 import { deleteMediaRoute, getMediaRoute, listMediaRoute, updateMediaRoute, uploadMediaRoute } from '~/openapi/media.openapi';
-import { adminListOrdersRoute, adminUpdateOrderStatusRoute, createOrderRoute } from '~/openapi/orders.openapi';
+import {
+  adminAddCardRoute,
+  adminCreatePackRoute,
+  adminDeleteCardRoute as adminDeleteMysteryCardRoute,
+  adminDeletePackRoute,
+  adminGetPackRoute,
+  adminListDeliveriesRoute,
+  adminListPacksRoute,
+  adminListPullsRoute,
+  adminSetWeightsRoute,
+  adminUpdateDeliveryRoute,
+  adminUpdateCardRoute as adminUpdateMysteryCardRoute,
+  adminUpdatePackRoute,
+  cancelMyDeliveryRoute,
+  createDeliveryRoute,
+  getPublicPackRoute,
+  listMyCollectionRoute,
+  listMyDeliveriesRoute,
+  listMyPullsRoute,
+  listPublicPacksRoute,
+  openPackRoute,
+} from '~/openapi/mystery.openapi';
+import {
+  adminSendNotificationRoute,
+  listNotificationsRoute,
+  markAllNotificationsReadRoute,
+  markNotificationReadRoute,
+} from '~/openapi/notifications.openapi';
+import {
+  adminGetOrderRoute,
+  adminListOrdersRoute,
+  adminUpdateOrderStatusRoute,
+  adminVerifyPaymentRoute,
+  cancelMyOrderRoute,
+  createOrderRoute,
+  getOrderDetailRoute,
+  listMyOrdersRoute,
+  submitPaymentProofRoute,
+} from '~/openapi/orders.openapi';
+import {
+  adminCreatePaymentAccountRoute,
+  adminDeletePaymentAccountRoute,
+  adminListPaymentAccountsRoute,
+  adminUpdatePaymentAccountRoute,
+  getDefaultPaymentAccountRoute,
+} from '~/openapi/payment-accounts.openapi';
 import {
   adminCreatePostRoute,
   adminDeletePostRoute,
@@ -61,23 +153,115 @@ import {
   getPublicProductBySlugRoute,
   getPublicProductsRoute,
 } from '~/openapi/products.openapi';
-import { requireAuthSession } from './guard';
+import { getRelatedProductsRoute, globalSearchRoute } from '~/openapi/search.openapi';
+import { adminGetSettingsRoute, adminInvalidateSettingsCacheRoute, adminUpdateSettingsRoute } from '~/openapi/settings.openapi';
+import {
+  adminCreateTestimonialRoute,
+  adminDeleteTestimonialRoute,
+  adminListTestimonialsRoute,
+  adminReorderTestimonialsRoute,
+  adminUpdateTestimonialRoute,
+  getPublicTestimonialsRoute,
+} from '~/openapi/testimonials.openapi';
+import {
+  adminApproveTopupRoute,
+  adminListTopupsRoute,
+  adminRejectTopupRoute,
+  cancelTopupRoute,
+  confirmTopupRoute,
+  createTopupRoute,
+  getMyTopupRoute,
+  getMyWalletRoute,
+  listMyTopupsRoute,
+  listMyWalletTransactionsRoute,
+  payGradingWithWalletRoute,
+  payOrderWithWalletRoute,
+} from '~/openapi/wallet.openapi';
+import { AuthorizationError, NotFoundError, ValidationError } from './errors';
+import { getFeatures } from './features';
+import { requireAuthSession, requireSuperadmin } from './guard';
 import { verifyJwt } from './jwt';
-import { login, register } from './services/auth.service';
-import { createBadge, deleteBadge, listBadges, updateBadge } from './services/badge.service';
+import { enforce, ensurePolicies, normaliseResource } from './rbac';
+import { listAuditLogs, recordAuditLog } from './services/audit-log.service';
+import { changeMyPassword, login, register, updateMyProfile } from './services/auth.service';
+import { createBadge, deleteBadge, getBadgeById, listBadges, updateBadge } from './services/badge.service';
 import { createCard, deleteCard, getCardByCertNumber, listAdminCards, searchCards, updateCard } from './services/card.service';
-import { createCategory, deleteCategory, listCategories, updateCategory } from './services/category.service';
+import { createCategory, deleteCategory, getCategoryById, listCategories, updateCategory } from './services/category.service';
+import { createFeaturedItem, deleteFeaturedItem, listFeaturedItems, reorderFeaturedItems } from './services/featured-item.service';
+import {
+  cancelGradingSubmission,
+  certifyGradingSubmission,
+  createGradingSubmission,
+  getSubmissionDetail,
+  listAdminSubmissions,
+  listUserSubmissions,
+  setGradingFee,
+  setGradingItemGrade,
+  submitGradingSubmission,
+  updateGradingStatus,
+} from './services/grading.service';
 import { deleteMedia, getMediaById, listMedia, uploadMedia } from './services/media.service';
-import { createOrder, listAdminOrders, updateOrderStatus } from './services/order.service';
+import * as mystery from './services/mystery.service';
+import {
+  createNotification,
+  listUserNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+} from './services/notification.service';
+import {
+  createOrder,
+  getOrderDetail,
+  listAdminOrders,
+  listUserOrders,
+  submitPaymentProof,
+  updateOrderStatus,
+  verifyOrderPayment,
+} from './services/order.service';
+import {
+  createPaymentAccount,
+  deletePaymentAccount,
+  getDefaultPaymentAccount,
+  listPaymentAccounts,
+  updatePaymentAccount,
+} from './services/payment-account.service';
+import { assignPermission, getRolePermissions, listPermissions, revokePermission } from './services/permission.service';
 import { createPost, deletePost, getPostBySlug, getPublicPosts, listAdminPosts, updatePost } from './services/post.service';
 import {
   createProduct,
   deleteProduct,
   getProductBySlug,
   getPublicProducts,
+  getRelatedProducts,
   listAdminProducts,
   updateProduct,
 } from './services/product.service';
+import { createRole, deleteRole, listRoles } from './services/role.service';
+import { globalSearch } from './services/search.service';
+import { getSiteSettings, invalidateSettingsCache, isSystemSettingKey, updateSettingsMap } from './services/settings.service';
+import {
+  createTestimonial,
+  deleteTestimonial,
+  listAdminTestimonials,
+  listVisibleTestimonials,
+  reorderTestimonials,
+  updateTestimonial,
+} from './services/testimonial.service';
+import { listUsers, setUserLockStatus, updateUser } from './services/user.service';
+import {
+  adminListTopups,
+  approveTopup,
+  cancelMyTopup,
+  confirmTopupTransferred,
+  createTopup,
+  getMyTopup,
+  getWalletBalance,
+  getWalletConfig,
+  listMyTopups,
+  listMyWalletTransactions,
+  payGradingFeeWithWallet,
+  payOrderWithWallet,
+  rejectTopup,
+} from './services/wallet.service';
 import { parseCookie, TOKEN_COOKIE } from './session';
 
 async function getUserIdFromCookie(c: any) {
@@ -102,31 +286,210 @@ const schema = {
   schemaRelations,
   cards,
   products,
+  productBadgeAssignments,
   orders,
   orderItems,
+  orderEvents,
+  paymentAccounts,
+  productVariants,
+  gradingSubmissions,
+  gradingItems,
+  gradingEvents,
+  auditLogs,
   posts,
   categories,
   badges,
+  testimonials,
+  featuredItems,
+  notifications,
 };
 
 // Extract Cloudflare Environment Bindings from Remix AppLoadContext
 export type Env = {
   Bindings: CloudflareBindings;
   Variables: {
-    // Add any variables you need during request lifecycle
+    userId: string;
+    userRole: string;
   };
 };
 
-export const api = new OpenAPIHono<Env>().basePath('/api');
+export const api = new OpenAPIHono<Env>({
+  // Validation failures: return the first human-readable message only, never the raw Zod dump.
+  defaultHook: (result, c) => {
+    if (!result.success) {
+      const issue = (result.error as any)?.issues?.[0];
+      const field = Array.isArray(issue?.path) ? issue.path.join('.') : undefined;
+      return c.json({ error: { code: 'VALIDATION_FAILED', message: issue?.message || 'Dữ liệu không hợp lệ', field } }, 400);
+    }
+  },
+}).basePath('/api');
+
+/** Only operational (4xx) errors expose their message; anything else is logged server-side and masked. */
+function toErrorResponse(err: any): { status: number; body: { error: string; code?: string; field?: string } } {
+  const status = typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
+  const field = status !== 500 && typeof err?.context?.field === 'string' ? err.context.field : undefined;
+  return {
+    status,
+    body: {
+      error: status === 500 ? 'Internal Server Error' : String(err.message),
+      ...(err?.code ? { code: String(err.code) } : {}),
+      ...(field ? { field } : {}),
+    },
+  };
+}
+
 api.onError((err, c) => {
   console.error('HONO ERROR:', err);
-  return c.json({ error: err.message, stack: err.stack }, 500);
+  const { status, body } = toErrorResponse(err);
+  return c.json(body, status as 400);
+});
+
+/**
+ * Auth + RBAC guard. Reads the access token from the `token` cookie (SSR / browser)
+ * or `Authorization: Bearer` (xior client), verifies it, then checks the role against
+ * the RBAC policy for the request path/method. Any JWT failure → 401, policy denial → 403.
+ */
+const requireApiAccess = createMiddleware<Env>(async (c, next) => {
+  const token =
+    parseCookie(c.req.header('cookie') ?? null, TOKEN_COOKIE) ??
+    (c.req.header('authorization')?.startsWith('Bearer ') ? c.req.header('authorization')!.slice(7) : undefined);
+  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+
+  let payload: Awaited<ReturnType<typeof verifyJwt>>;
+  try {
+    payload = await verifyJwt(token, c.env.JWT_SECRET, 'access');
+  } catch {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  // Role/status from the DB, not the JWT: a demoted or locked account loses access immediately.
+  const [row] = await db
+    .select({ role: users.role, status: users.status, deletedAt: users.deletedAt })
+    .from(users)
+    .where(eq(users.id, payload.sub))
+    .limit(1);
+  const role = effectiveRole(row);
+  if (!role) return c.json({ error: 'Unauthorized' }, 401);
+  await ensurePolicies(db as any);
+  const resource = normaliseResource(new URL(c.req.url).pathname);
+  if (!enforce(role, resource, c.req.method.toUpperCase())) {
+    return c.json({ error: 'Forbidden' }, 403);
+  }
+
+  c.set('userId', payload.sub);
+  c.set('userRole', role);
+  await next();
+});
+
+const requireAuthUser = createMiddleware<Env>(async (c, next) => {
+  const authHeader = c.req.header('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+  const token = authHeader.slice(7);
+  try {
+    const payload = await verifyJwt(token, c.env.JWT_SECRET, 'access');
+    c.set('userId', payload.sub);
+    c.set('userRole', payload.role);
+    await next();
+  } catch {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+});
+
+function createAuthRateLimit(scope: string) {
+  return createMiddleware<Env>(async (c, next) => {
+    const limiter = (c.env as any)?.API_RATE_LIMITER;
+    if (limiter) {
+      const ip = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || 'unknown';
+      const { success } = await limiter.limit({ key: `auth:${scope}:${ip}` });
+      if (!success) return c.json({ error: 'Too many requests' }, 429);
+    }
+    return next();
+  });
+}
+
+/** Per-user limiter (runs after requireAuthUser), shares the auth limiter binding. */
+function createUserRateLimit(scope: string) {
+  return createMiddleware<Env>(async (c, next) => {
+    const limiter = (c.env as any)?.API_RATE_LIMITER;
+    if (limiter) {
+      const { success } = await limiter.limit({ key: `auth:${scope}:${c.get('userId')}` });
+      if (!success) return c.json({ error: 'Too many requests' }, 429);
+    }
+    return next();
+  });
+}
+
+// Registration order matters in Hono: guards must be declared BEFORE the route handlers below.
+api.use('/auth/login', createAuthRateLimit('login'));
+api.use('/auth/register', createAuthRateLimit('register'));
+api.use('/admin/*', requireApiAccess);
+// Superadmin-only areas (spec 5.4 §3): admins keep the RBAC wildcard, so this is a hard check on the DB role.
+const requireSuperadminApi = createMiddleware<Env>(async (c, next) => {
+  try {
+    await requireSuperadmin(drizzle(c.env.DB, { schema, relations: schemaRelations }), { id: c.get('userId') });
+  } catch {
+    return c.json({ error: 'Chỉ quản trị hệ thống được thực hiện thao tác này', code: 'FORBIDDEN' }, 403);
+  }
+  return next();
+});
+for (const path of [
+  '/admin/roles',
+  '/admin/roles/*',
+  '/admin/permissions',
+  '/admin/permissions/*',
+  '/admin/audit-logs',
+  '/admin/audit-logs/*',
+  '/admin/system',
+  '/admin/system/*',
+]) {
+  api.use(path, requireSuperadminApi);
+}
+api.patch('/auth/me', requireAuthUser);
+api.post('/auth/change-password', requireAuthUser);
+api.post('/auth/me/avatar', requireAuthUser);
+api.post('/auth/me/avatar', createUserRateLimit('avatar'));
+api.post('/auth/change-password', createUserRateLimit('pwchange'));
+api.use('/orders', requireAuthUser);
+api.use('/orders/*', requireAuthUser);
+api.use('/grading/*', requireAuthUser);
+// Global search only returns public data (active products, published posts, public certificates),
+// so guests may use it too. Abuse is bounded by the per-IP rate limit in the handler.
+api.use('/notifications', requireAuthUser);
+api.use('/notifications/*', requireAuthUser);
+api.use('/wallet', requireAuthUser);
+api.use('/wallet/*', requireAuthUser);
+api.post('/wallet/topups', createAuthRateLimit('wallet-topup'));
+// Feature flags (superadmin system page): switched off → the write is refused, not just hidden.
+function requireFeatureApi(feature: 'shop' | 'grading' | 'mysteryOpen', message: string) {
+  return createMiddleware<Env>(async (c, next) => {
+    const features = await getFeatures(drizzle(c.env.DB, { schema, relations: schemaRelations }) as any);
+    if (!features[feature]) return c.json({ error: message, code: 'FEATURE_DISABLED' }, 403);
+    return next();
+  });
+}
+api.post('/orders', requireFeatureApi('shop', 'Cửa hàng đang tạm ngưng nhận đơn'));
+api.post('/grading/submissions', requireFeatureApi('grading', 'Dịch vụ thẩm định đang tạm ngưng nhận hồ sơ'));
+api.post('/grading/submissions/:id/submit', requireFeatureApi('grading', 'Dịch vụ thẩm định đang tạm ngưng nhận hồ sơ'));
+api.post('/mystery/packs/:id/open', requireFeatureApi('mysteryOpen', 'VCA đang tạm ngưng mở túi, bạn quay lại sau nhé'));
+api.post('/mystery/packs/:id/open', requireAuthUser);
+api.post('/mystery/packs/:id/open', createAuthRateLimit('mystery-open'));
+api.use('/mystery/collection', requireAuthUser);
+api.use('/mystery/pulls', requireAuthUser);
+api.use('/mystery/deliveries', requireAuthUser);
+api.use('/mystery/deliveries/*', requireAuthUser);
+api.use('/media', requireApiAccess);
+api.use('/media/*', async (c, next) => {
+  // Static file serving stays public (R2 dev proxy)
+  if (c.req.path.startsWith('/api/media/files/')) return next();
+  return requireApiAccess(c, next);
 });
 
 api.openapi(authLoginRoute, async (c) => {
   const { email, password } = c.req.valid('json');
-  console.log('API SCHEMA:', Object.keys(schema));
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   try {
     const jwtSecret = c.env.JWT_SECRET;
     const result = await login(db, jwtSecret, email, password);
@@ -145,13 +508,14 @@ api.openapi(authLoginRoute, async (c) => {
     );
   } catch (err: any) {
     console.error('LOGIN ERROR:', err);
-    return c.json({ error: err.message, stack: err.stack, schemaKeys: Object.keys(schema) }, 500);
+    const { status, body } = toErrorResponse(err);
+    return c.json(body, status as 500);
   }
 });
 
 api.openapi(authRegisterRoute, async (c) => {
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const jwtSecret = c.env.JWT_SECRET;
 
   try {
@@ -164,12 +528,63 @@ api.openapi(authRegisterRoute, async (c) => {
   }
 });
 
+api.openapi(updateMeRoute, async (c) => {
+  // valid() is typed `unknown` project-wide (zod-openapi/zod v4 mismatch); the schema already ran.
+  const input = c.req.valid('json') as { name: string; detailedAddress?: string; avatar?: string };
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const profile = await updateMyProfile(db, c.get('userId'), input);
+  return c.json(profile, 200);
+});
+
+api.openapi(changePasswordRoute, async (c) => {
+  const { currentPassword, newPassword } = c.req.valid('json') as { currentPassword: string; newPassword: string };
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const userId = c.get('userId');
+  const tokens = await changeMyPassword(db, c.env.JWT_SECRET, userId, currentPassword, newPassword);
+  const { buildAuthCookies } = await import('./session');
+  buildAuthCookies(tokens.token, tokens.refreshToken).forEach((cookieStr) => c.header('Set-Cookie', cookieStr, { append: true }));
+  await recordAuditLog(db, {
+    actorId: userId,
+    action: 'PASSWORD_CHANGED',
+    resource: 'users',
+    resourceId: userId,
+    summary: 'Người dùng tự đổi mật khẩu',
+    ip: c.req.header('cf-connecting-ip') ?? null,
+  });
+  return c.json({ ok: true as const }, 200);
+});
+
+// Own avatar upload. Users have no /api/media permission (that library is admin-only), so this
+// writes straight to R2 under avatars/ with a tight type/size allow-list (no SVG: it can carry script).
+const AVATAR_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+api.post('/auth/me/avatar', async (c) => {
+  const body = await c.req.parseBody();
+  const file = body['file'];
+  if (!(file instanceof File)) {
+    return c.json({ error: { code: 'VALIDATION_FAILED', message: 'Vui lòng chọn một ảnh', field: 'avatar' } }, 400);
+  }
+  const ext = AVATAR_TYPES[file.type];
+  if (!ext) {
+    return c.json({ error: { code: 'VALIDATION_FAILED', message: 'Chỉ nhận ảnh JPG, PNG hoặc WEBP', field: 'avatar' } }, 400);
+  }
+  if (file.size > AVATAR_MAX_BYTES) {
+    return c.json({ error: { code: 'VALIDATION_FAILED', message: 'Ảnh tối đa 2MB', field: 'avatar' } }, 400);
+  }
+  const userId = c.get('userId');
+  const key = `avatars/${userId}-${Date.now().toString(36)}.${ext}`;
+  await c.env.STORAGE.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+  const base = getR2Url(c);
+  if (!/^https?:\/\//i.test(base)) return c.json({ error: 'Storage URL is not configured' }, 500);
+  return c.json({ url: `${base}/${key}` }, 201);
+});
+
 // ========================
 // PUBLIC CARDS
 // ========================
 api.openapi(getPublicCardByCertRoute, async (c) => {
   const { certNumber } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const card = await getCardByCertNumber(db, certNumber);
   if (!card) return c.json({ error: 'Not found' }, 404);
   return c.json(card, 200);
@@ -177,7 +592,7 @@ api.openapi(getPublicCardByCertRoute, async (c) => {
 
 api.openapi(searchPublicCardsRoute, async (c) => {
   const { q } = c.req.valid('query');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const results = await searchCards(db, q);
   return c.json(results, 200);
 });
@@ -186,16 +601,19 @@ api.openapi(searchPublicCardsRoute, async (c) => {
 // ADMIN CARDS
 // ========================
 api.openapi(adminListCardsRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const results = await listAdminCards(db);
-  return c.json(results, 200);
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { items, nextCursor } = await listAdminCards(db, {
+    limit: Number(c.req.query('limit')) || undefined,
+    cursor: c.req.query('cursor'),
+  });
+  if (nextCursor) c.header('X-Next-Cursor', nextCursor);
+  return c.json(items, 200);
 });
 
 api.openapi(adminCreateCardRoute, async (c) => {
-  // Normally you verify auth here via middleware, we do it inline for simplicity
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
-  const card = await createCard(db, input, 'admin'); // Hardcoded actor for now
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const card = await createCard(db, input, c.get('userId'));
   return c.json(card, 201);
 });
 
@@ -224,7 +642,7 @@ api.get('/media/files/*', async (c) => {
 
 api.openapi(uploadMediaRoute, async (c) => {
   const input = c.req.valid('form');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await uploadMedia(db, c.env.STORAGE, getR2Url(c), {
     file: input.file,
     title: input.title,
@@ -236,37 +654,37 @@ api.openapi(uploadMediaRoute, async (c) => {
 
 api.openapi(listMediaRoute, async (c) => {
   const { page, limit } = c.req.valid('query');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await listMedia(db, getR2Url(c), { limit, offset: (page - 1) * limit });
   return c.json({ ...result, page, limit, totalPages: Math.ceil(result.total / limit) }, 200);
 });
 
 api.openapi(getMediaRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await getMediaById(db, getR2Url(c), id);
   return c.json(result, 200);
 });
 
 api.openapi(deleteMediaRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
-  await deleteMedia(db, c.env.STORAGE, id, (await getUserIdFromCookie(c)) || 'admin', 'admin');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await deleteMedia(db, c.env.STORAGE, id, c.get('userId'), c.get('userRole'));
   return c.json({ success: true } as any, 204);
 });
 
 api.openapi(adminUpdateCardRoute, async (c) => {
   const { id } = c.req.valid('param');
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
-  const card = await updateCard(db, id, input, 'admin');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const card = await updateCard(db, id, input, c.get('userId'));
   return c.json(card, 200);
 });
 
 api.openapi(adminDeleteCardRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
-  await deleteCard(db, id, 'admin');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await deleteCard(db, id, c.get('userId'));
   return c.json({ success: true }, 200);
 });
 
@@ -274,152 +692,857 @@ api.openapi(adminDeleteCardRoute, async (c) => {
 // PRODUCTS
 // ========================
 api.openapi(getPublicProductsRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const results = await getPublicProducts(db);
   return c.json(results, 200);
 });
 api.openapi(getPublicProductBySlugRoute, async (c) => {
   const { slug } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await getProductBySlug(db, slug);
   if (!result) return c.json({ error: 'Not found' }, 404);
   return c.json(result, 200);
 });
 api.openapi(adminListProductsRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const results = await listAdminProducts(db);
   return c.json(results, 200);
 });
 api.openapi(adminCreateProductRoute, async (c) => {
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await createProduct(db, input, (await getUserIdFromCookie(c)) as any);
   return c.json(result, 201);
 });
 api.openapi(adminUpdateProductRoute, async (c) => {
   const { id } = c.req.valid('param');
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await updateProduct(db, id, input, (await getUserIdFromCookie(c)) as any);
   return c.json(result, 200);
 });
 api.openapi(adminDeleteProductRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   await deleteProduct(db, id);
   return c.json({ success: true }, 200);
 });
 
 // ========================
-// ORDERS
+// ORDERS & PAYMENT ACCOUNTS
 // ========================
 api.openapi(createOrderRoute, async (c) => {
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
-  const result = await createOrder(db, input);
-  return c.json(result, 201);
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await createOrder(db, input, userId);
+  return c.json(result as any, 201);
 });
+
+api.openapi(listMyOrdersRoute, async (c) => {
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await listUserOrders(db, userId);
+  return c.json(result as any, 200);
+});
+
+api.openapi(getOrderDetailRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const userId = c.get('userId');
+  const isAdmin = isAdminRole(c.get('userRole'));
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await getOrderDetail(db, id, userId, isAdmin);
+  if (!result) throw new NotFoundError('Không tìm thấy đơn hàng');
+  return c.json(result as any, 200);
+});
+
+api.openapi(cancelMyOrderRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { reason } = c.req.valid('json');
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await updateOrderStatus(db, id, 'CANCELLED', userId, 'customer', { note: reason });
+  return c.json(result as any, 200);
+});
+
+api.openapi(submitPaymentProofRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { proofUrl } = c.req.valid('json');
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await submitPaymentProof(db, id, userId, proofUrl);
+  return c.json(result as any, 200);
+});
+
 api.openapi(adminListOrdersRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const results = await listAdminOrders(db);
-  return c.json(results, 200);
+  const query = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { items, nextCursor } = await listAdminOrders(db, {
+    status: query.status,
+    paymentStatus: query.paymentStatus,
+    search: query.search,
+    limit: query.limit,
+    cursor: query.cursor,
+  });
+  if (nextCursor) c.header('X-Next-Cursor', nextCursor);
+  return c.json({ items, nextCursor } as any, 200);
 });
+
+api.openapi(adminGetOrderRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await getOrderDetail(db, id, c.get('userId'), true);
+  if (!result) throw new NotFoundError('Không tìm thấy đơn hàng');
+  return c.json(result as any, 200);
+});
+
 api.openapi(adminUpdateOrderStatusRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const { status } = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
-  const result = await updateOrderStatus(db, id, status);
-  return c.json(result, 200);
+  const { status, note, trackingCode } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await updateOrderStatus(db, id, status, c.get('userId'), 'admin', { note, trackingCode });
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminVerifyPaymentRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { approved, note } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await verifyOrderPayment(db, id, c.get('userId'), approved, note);
+  return c.json(result as any, 200);
+});
+
+api.openapi(getDefaultPaymentAccountRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const account = await getDefaultPaymentAccount(db);
+  return c.json(account as any, 200);
+});
+
+api.openapi(adminListPaymentAccountsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const list = await listPaymentAccounts(db);
+  return c.json(list as any, 200);
+});
+
+api.openapi(adminCreatePaymentAccountRoute, async (c) => {
+  const input = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const created = await createPaymentAccount(db, input);
+  return c.json(created as any, 201);
+});
+
+api.openapi(adminUpdatePaymentAccountRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const input = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const updated = await updatePaymentAccount(db, id, input);
+  return c.json(updated as any, 200);
+});
+
+api.openapi(adminDeletePaymentAccountRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await deletePaymentAccount(db, id);
+  return c.json({ success: true }, 200);
 });
 
 // ========================
 // POSTS
 // ========================
 api.openapi(getPublicPostsRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const results = await getPublicPosts(db);
   return c.json(results, 200);
 });
 api.openapi(getPublicPostBySlugRoute, async (c) => {
   const { slug } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await getPostBySlug(db, slug);
   if (!result) return c.json({ error: 'Not found' }, 404);
   return c.json(result, 200);
 });
 api.openapi(adminListPostsRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const results = await listAdminPosts(db);
   return c.json(results, 200);
 });
 api.openapi(adminCreatePostRoute, async (c) => {
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await createPost(db, input, (await getUserIdFromCookie(c)) as any);
   return c.json(result, 201);
 });
 api.openapi(adminUpdatePostRoute, async (c) => {
   const { id } = c.req.valid('param');
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await updatePost(db, id, input);
   return c.json(result, 200);
 });
 api.openapi(adminDeletePostRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   await deletePost(db, id);
   return c.json({ success: true }, 200);
 });
 
 api.openapi(adminListCategoriesRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await listCategories(db);
   return c.json(result, 200);
 });
 api.openapi(adminCreateCategoryRoute, async (c) => {
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await createCategory(db, input, (await getUserIdFromCookie(c)) as any);
   return c.json(result, 201);
 });
 api.openapi(adminUpdateCategoryRoute, async (c) => {
   const { id } = c.req.valid('param');
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await updateCategory(db, id, input);
   return c.json(result, 200);
 });
 api.openapi(adminDeleteCategoryRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   await deleteCategory(db, id);
   return c.json({ success: true }, 200);
 });
 
 api.openapi(adminListBadgesRoute, async (c) => {
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await listBadges(db);
   return c.json(result, 200);
 });
 api.openapi(adminCreateBadgeRoute, async (c) => {
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await createBadge(db, input, (await getUserIdFromCookie(c)) as any);
   return c.json(result, 201);
 });
 api.openapi(adminUpdateBadgeRoute, async (c) => {
   const { id } = c.req.valid('param');
   const input = c.req.valid('json');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const result = await updateBadge(db, id, input);
   return c.json(result, 200);
 });
 api.openapi(adminDeleteBadgeRoute, async (c) => {
   const { id } = c.req.valid('param');
-  const db = drizzle(c.env.DB, { schema });
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   await deleteBadge(db, id);
   return c.json({ success: true }, 200);
+});
+
+// ========================
+// CATEGORY & BADGE DETAIL
+// ========================
+api.openapi(adminGetCategoryRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await getCategoryById(db, id);
+  return c.json(result, 200);
+});
+
+api.openapi(adminGetBadgeRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await getBadgeById(db, id);
+  return c.json(result as any, 200);
+});
+
+// ========================
+// TESTIMONIALS
+// ========================
+api.openapi(getPublicTestimonialsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const results = await listVisibleTestimonials(db);
+  return c.json(results as any, 200);
+});
+
+api.openapi(adminListTestimonialsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const results = await listAdminTestimonials(db);
+  return c.json(results as any, 200);
+});
+
+api.openapi(adminCreateTestimonialRoute, async (c) => {
+  const input = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await createTestimonial(db, input, c.get('userId'));
+  return c.json(result as any, 201);
+});
+
+api.openapi(adminUpdateTestimonialRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const input = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await updateTestimonial(db, id, input);
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminDeleteTestimonialRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await deleteTestimonial(db, id);
+  return c.json({ success: true }, 200);
+});
+
+api.openapi(adminReorderTestimonialsRoute, async (c) => {
+  const { items } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await reorderTestimonials(db, items);
+  return c.json({ success: true }, 200);
+});
+
+// ========================
+// FEATURED ITEMS
+// ========================
+api.openapi(adminListFeaturedItemsRoute, async (c) => {
+  const { section } = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const results = await listFeaturedItems(db, section);
+  return c.json(results as any, 200);
+});
+
+api.openapi(getPublicFeaturedItemsRoute, async (c) => {
+  const { section } = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const results = await listFeaturedItems(db, section);
+  return c.json(results as any, 200);
+});
+
+api.openapi(adminCreateFeaturedItemRoute, async (c) => {
+  const input = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await createFeaturedItem(db, input, c.get('userId'));
+  return c.json(result as any, 201);
+});
+
+api.openapi(adminDeleteFeaturedItemRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await deleteFeaturedItem(db, id);
+  return c.json({ success: true }, 200);
+});
+
+api.openapi(adminReorderFeaturedItemsRoute, async (c) => {
+  const { items } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await reorderFeaturedItems(db, items);
+  return c.json({ success: true }, 200);
+});
+
+// ========================
+// SETTINGS
+// ========================
+api.openapi(adminGetSettingsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await getSiteSettings(db);
+  return c.json(result, 200);
+});
+
+api.openapi(adminUpdateSettingsRoute, async (c) => {
+  const { updates } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  if (Object.keys(updates ?? {}).some(isSystemSettingKey)) {
+    try {
+      await requireSuperadmin(db, { id: c.get('userId') });
+    } catch {
+      throw new AuthorizationError('Cấu hình hệ thống chỉ quản trị hệ thống được sửa', 'FORBIDDEN');
+    }
+  }
+  await updateSettingsMap(db, updates as Record<string, string | number | boolean>);
+  const result = await getSiteSettings(db);
+  return c.json(result, 200);
+});
+
+api.openapi(adminInvalidateSettingsCacheRoute, async (c) => {
+  invalidateSettingsCache();
+  return c.json({ success: true }, 200);
+});
+
+// ========================
+// NOTIFICATIONS
+// ========================
+api.openapi(listNotificationsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const userId = c.get('userId');
+  const results = await listUserNotifications(db, userId);
+  return c.json(results as any, 200);
+});
+
+api.openapi(markNotificationReadRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const userId = c.get('userId');
+  const result = await markNotificationAsRead(db, id, userId);
+  if (!result) {
+    throw new NotFoundError('Notification not found');
+  }
+  return c.json(result as any, 200);
+});
+
+api.openapi(markAllNotificationsReadRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const userId = c.get('userId');
+  await markAllNotificationsAsRead(db, userId);
+  return c.json({ success: true }, 200);
+});
+
+api.openapi(adminSendNotificationRoute, async (c) => {
+  const input = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await createNotification(db, input);
+  return c.json(result as any, 201);
+});
+
+// ========================
+// SEARCH & RELATED
+// ========================
+api.openapi(globalSearchRoute, async (c) => {
+  const ip = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
+  const limiter = (c.env as any)?.API_RATE_LIMITER;
+  if (limiter) {
+    const { success } = await limiter.limit({ key: `search:${ip}` });
+    if (!success) return c.json({ error: 'Too many requests' }, 429) as any;
+  }
+  const { q, limit } = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const results = await globalSearch(db, q, limit);
+  return c.json({ query: q, ...results }, 200);
+});
+
+api.openapi(getRelatedProductsRoute, async (c) => {
+  const { slug } = c.req.valid('param');
+  const { limit } = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const product = await getProductBySlug(db, slug, true);
+  if (!product || !product.categoryId) {
+    return c.json([], 200);
+  }
+  const related = await getRelatedProducts(db, product.categoryId, slug, limit);
+  return c.json(related as any, 200);
+});
+
+// ========================
+// GRADING
+// ========================
+api.openapi(createGradingSubmissionRoute, async (c) => {
+  const input = c.req.valid('json');
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await createGradingSubmission(db, userId, input);
+  return c.json(result as any, 201);
+});
+
+api.openapi(listMyGradingSubmissionsRoute, async (c) => {
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const list = await listUserSubmissions(db, userId);
+  return c.json(list as any, 200);
+});
+
+api.openapi(getMyGradingSubmissionRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const userId = c.get('userId');
+  const isAdmin = isAdminRole(c.get('userRole'));
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await getSubmissionDetail(db, id, userId, isAdmin);
+  if (!result) throw new NotFoundError('Không tìm thấy hồ sơ');
+  return c.json(result as any, 200);
+});
+
+api.openapi(submitGradingSubmissionRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await submitGradingSubmission(db, id, userId);
+  return c.json(result as any, 200);
+});
+
+api.openapi(cancelGradingSubmissionRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const userId = c.get('userId');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await cancelGradingSubmission(db, id, userId);
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminListGradingSubmissionsRoute, async (c) => {
+  const q = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await listAdminSubmissions(db, q);
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminGetGradingSubmissionRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await getSubmissionDetail(db, id, c.get('userId'), true);
+  if (!result) throw new NotFoundError('Không tìm thấy hồ sơ');
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminUpdateGradingStatusRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { status, trackingCode, rejectReason, note } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await updateGradingStatus(db, id, status, c.get('userId'), {
+    trackingCode,
+    rejectReason,
+    note,
+  });
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminSetGradingFeeRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { serviceFee, feePaid } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await setGradingFee(db, id, c.get('userId'), serviceFee, feePaid);
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminSetGradingItemGradeRoute, async (c) => {
+  const { id, itemId } = c.req.valid('param');
+  const { itemGrade } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await setGradingItemGrade(db, id, itemId, itemGrade);
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminCertifyGradingRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await certifyGradingSubmission(db, id, c.get('userId'));
+  return c.json(result as any, 200);
+});
+
+// ========================
+// WALLET (customer) & TOP-UP REVIEW (admin)
+// ========================
+const clientIp = (c: any): string | null => c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || null;
+
+api.openapi(getMyWalletRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const [balance, config] = await Promise.all([getWalletBalance(db, c.get('userId')), getWalletConfig(db)]);
+  return c.json({ balance, minTopup: config.minTopup, maxTopup: config.maxTopup } as any, 200);
+});
+
+api.openapi(listMyWalletTransactionsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await listMyWalletTransactions(db, c.get('userId'), c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(listMyTopupsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await listMyTopups(db, c.get('userId'), c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(createTopupRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const created = await createTopup(db, c.get('userId'), c.req.valid('json'));
+  return c.json(created as any, 201);
+});
+
+api.openapi(getMyTopupRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await getMyTopup(db, c.get('userId'), c.req.valid('param').id)) as any, 200);
+});
+
+api.openapi(confirmTopupRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { proofUrl } = c.req.valid('json');
+  return c.json((await confirmTopupTransferred(db, c.get('userId'), c.req.valid('param').id, proofUrl)) as any, 200);
+});
+
+api.openapi(cancelTopupRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await cancelMyTopup(db, c.get('userId'), c.req.valid('param').id)) as any, 200);
+});
+
+api.openapi(payOrderWithWalletRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await payOrderWithWallet(db, c.get('userId'), c.req.valid('param').id)) as any, 200);
+});
+
+api.openapi(payGradingWithWalletRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await payGradingFeeWithWallet(db, c.get('userId'), c.req.valid('param').id)) as any, 200);
+});
+
+api.openapi(adminListTopupsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await adminListTopups(db, c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(adminApproveTopupRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { receivedAmount, note } = c.req.valid('json');
+  const result = await approveTopup(db, c.req.valid('param').id, {
+    actorId: c.get('userId'),
+    receivedAmount,
+    note,
+    source: 'MANUAL',
+    ip: clientIp(c),
+  });
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminRejectTopupRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { reason } = c.req.valid('json');
+  const result = await rejectTopup(db, c.req.valid('param').id, { actorId: c.get('userId'), reason, ip: clientIp(c) });
+  return c.json(result as any, 200);
+});
+
+// ========================
+// MYSTERY PACKS (public / customer / admin)
+// ========================
+api.openapi(listPublicPacksRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.listPublicPacks(db)) as any, 200);
+});
+
+api.openapi(getPublicPackRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.getPublicPack(db, c.req.valid('param').id)) as any, 200);
+});
+
+api.openapi(openPackRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { quantity } = c.req.valid('json');
+  return c.json((await mystery.openPack(db, c.get('userId'), c.req.valid('param').id, quantity, clientIp(c))) as any, 200);
+});
+
+api.openapi(listMyCollectionRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.listMyCollection(db, c.get('userId'), c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(listMyPullsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.listMyPulls(db, c.get('userId'), c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(listMyDeliveriesRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.listMyDeliveries(db, c.get('userId'))) as any, 200);
+});
+
+api.openapi(createDeliveryRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.createDeliveryRequest(db, c.get('userId'), c.req.valid('json'))) as any, 201);
+});
+
+api.openapi(cancelMyDeliveryRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.cancelMyDelivery(db, c.get('userId'), c.req.valid('param').id)) as any, 200);
+});
+
+api.openapi(adminListPacksRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminListPacks(db, c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(adminCreatePackRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminCreatePack(db, c.req.valid('json'), c.get('userId'))) as any, 201);
+});
+
+api.openapi(adminGetPackRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminGetPack(db, c.req.valid('param').id)) as any, 200);
+});
+
+api.openapi(adminUpdatePackRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminUpdatePack(db, c.req.valid('param').id, c.req.valid('json'), c.get('userId'))) as any, 200);
+});
+
+api.openapi(adminDeletePackRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminDeletePack(db, c.req.valid('param').id, c.get('userId'))) as any, 200);
+});
+
+api.openapi(adminAddCardRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminAddCard(db, c.req.valid('param').id, c.req.valid('json'), c.get('userId'))) as any, 201);
+});
+
+api.openapi(adminUpdateMysteryCardRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { id, cardId } = c.req.valid('param');
+  return c.json((await mystery.adminUpdateCard(db, id, cardId, c.req.valid('json'), c.get('userId'))) as any, 200);
+});
+
+api.openapi(adminDeleteMysteryCardRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const { id, cardId } = c.req.valid('param');
+  return c.json((await mystery.adminDeleteCard(db, id, cardId, c.get('userId'))) as any, 200);
+});
+
+api.openapi(adminSetWeightsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json(
+    (await mystery.adminSetWeights(db, c.req.valid('param').id, c.req.valid('json').weights, c.get('userId'))) as any,
+    200,
+  );
+});
+
+api.openapi(adminListPullsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminListPulls(db, c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(adminListDeliveriesRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await mystery.adminListDeliveries(db, c.req.valid('query'))) as any, 200);
+});
+
+api.openapi(adminUpdateDeliveryRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json(
+    (await mystery.adminUpdateDeliveryStatus(
+      db,
+      c.req.valid('param').id,
+      c.req.valid('json'),
+      c.get('userId'),
+      clientIp(c),
+    )) as any,
+    200,
+  );
+});
+
+// ========================
+// ADMIN USERS & RBAC & AUDIT LOGS
+// ========================
+api.openapi(adminListUsersEnterpriseRoute, async (c) => {
+  const { limit, offset } = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const result = await listUsers(db, { limit, offset });
+  return c.json(result as any, 200);
+});
+
+api.openapi(adminUpdateUserRoleRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { role } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const updated = await updateUser(db, id, { role: role as any }, c.get('userId'));
+  await recordAuditLog(db, {
+    actorId: c.get('userId'),
+    action: 'user.role_changed',
+    resource: 'users',
+    resourceId: id,
+    summary: `Đổi vai trò tài khoản ${updated.email} → ${role}`,
+    ip: c.req.header('cf-connecting-ip') || null,
+  });
+  return c.json(updated as any, 200);
+});
+
+api.openapi(adminToggleUserLockRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { locked } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const updated = await setUserLockStatus(db, id, locked, c.get('userId'));
+  await recordAuditLog(db, {
+    actorId: c.get('userId'),
+    action: locked ? 'user.locked' : 'user.unlocked',
+    resource: 'users',
+    resourceId: id,
+    summary: `${locked ? 'Khóa' : 'Mở khóa'} tài khoản ${updated.email}`,
+    ip: c.req.header('cf-connecting-ip') || null,
+  });
+  return c.json(updated as any, 200);
+});
+
+api.openapi(adminListRolesRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await listRoles(db)) as any, 200);
+});
+
+api.openapi(adminCreateRoleRoute, async (c) => {
+  const input = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const created = await createRole(db, input);
+  await recordAuditLog(db, {
+    actorId: c.get('userId'),
+    action: 'role.created',
+    resource: 'roles',
+    resourceId: created.slug,
+    summary: `Tạo vai trò mới: ${created.name} (${created.slug})`,
+    ip: c.req.header('cf-connecting-ip') || null,
+  });
+  return c.json(created as any, 201);
+});
+
+api.openapi(adminDeleteRoleRoute, async (c) => {
+  const { slug } = c.req.valid('param');
+  if (slug === 'admin' || slug === 'user' || slug === 'superadmin') {
+    throw new ValidationError('Không thể xóa vai trò mặc định của hệ thống', 'VALIDATION_FAILED');
+  }
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await deleteRole(db, slug);
+  await recordAuditLog(db, {
+    actorId: c.get('userId'),
+    action: 'role.deleted',
+    resource: 'roles',
+    resourceId: slug,
+    summary: `Xóa vai trò: ${slug}`,
+    ip: c.req.header('cf-connecting-ip') || null,
+  });
+  return c.json({ success: true }, 200);
+});
+
+api.openapi(adminListPermissionsRoute, async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await listPermissions(db)) as any, 200);
+});
+
+api.openapi(adminGetRolePermissionsRoute, async (c) => {
+  const { slug } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await getRolePermissions(db, slug)) as any, 200);
+});
+
+api.openapi(adminAssignRolePermissionRoute, async (c) => {
+  const { slug } = c.req.valid('param');
+  const { permissionId } = c.req.valid('json');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await assignPermission(db, slug, permissionId);
+  await recordAuditLog(db, {
+    actorId: c.get('userId'),
+    action: 'rbac.permission_assigned',
+    resource: 'roles',
+    resourceId: slug,
+    summary: `Gán quyền ${permissionId} cho vai trò ${slug}`,
+    ip: c.req.header('cf-connecting-ip') || null,
+  });
+  return c.json({ success: true }, 200);
+});
+
+api.openapi(adminRevokeRolePermissionRoute, async (c) => {
+  const { slug, permissionId } = c.req.valid('param');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  await revokePermission(db, slug, permissionId);
+  await recordAuditLog(db, {
+    actorId: c.get('userId'),
+    action: 'rbac.permission_revoked',
+    resource: 'roles',
+    resourceId: slug,
+    summary: `Thu hồi quyền ${permissionId} khỏi vai trò ${slug}`,
+    ip: c.req.header('cf-connecting-ip') || null,
+  });
+  return c.json({ success: true }, 200);
+});
+
+api.openapi(adminListAuditLogsRoute, async (c) => {
+  const q = c.req.valid('query');
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  return c.json((await listAuditLogs(db, q)) as any, 200);
 });
 
 export default api;

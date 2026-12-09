@@ -23,7 +23,7 @@ import { ArrowLeft, Check, Save, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import xior from 'xior';
 import { getDb } from '~/.server/db';
-import { requireAuthSession } from '~/.server/guard';
+import { requireAdminSession } from '~/.server/guard';
 import { listActiveBadges } from '~/.server/services/badge.service';
 import { listActiveCategories } from '~/.server/services/category.service';
 import { ImageUploader } from '~/components/admin/ImageUploader';
@@ -41,7 +41,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/comp
 
 /* ─────────────────────── Loader ─────────────────────── */
 export async function loader({ request, context }: Route.LoaderArgs) {
-  await requireAuthSession(request, context);
+  await requireAdminSession(request, context);
   const db = getDb(context);
   const [categories, badges] = await Promise.all([listActiveCategories(db), listActiveBadges(db)]);
   return { categories, badges };
@@ -55,8 +55,10 @@ export interface CreateProductFormValues {
   price: number | undefined;
   comparePrice: number | undefined;
   stock: number;
+  categoryId: string;
   category: string;
   status: 'ACTIVE' | 'DRAFT' | 'SOLD_OUT';
+  badgeIds: string[];
   badges: string[];
   images: string[];
   hasVariants: boolean;
@@ -147,8 +149,10 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
       price: undefined,
       comparePrice: undefined,
       stock: 0,
+      categoryId: categories.length > 0 ? categories[0].id : '',
       category: categories.length > 0 ? categories[0].name : '',
       status: 'ACTIVE',
+      badgeIds: [],
       badges: [],
       images: [],
       hasVariants: false,
@@ -180,14 +184,27 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
     }
     // Auto-fill SEO meta title if still empty
     if (!form.values.metaTitle) {
-      form.setFieldValue('metaTitle', name ? `${name} | CardVault VN` : '');
+      form.setFieldValue('metaTitle', name ? `${name} | VCA TCG` : '');
     }
   };
 
   /* Toggle badge selection */
-  const toggleBadge = (name: string) => {
-    const cur = form.values.badges;
-    form.setFieldValue('badges', cur.includes(name) ? cur.filter((b) => b !== name) : [...cur, name]);
+  const toggleBadge = (b: { id: string; name: string }) => {
+    const curIds = form.values.badgeIds || [];
+    const curNames = form.values.badges || [];
+    if (curIds.includes(b.id) || curNames.includes(b.name)) {
+      form.setFieldValue(
+        'badgeIds',
+        curIds.filter((id) => id !== b.id),
+      );
+      form.setFieldValue(
+        'badges',
+        curNames.filter((n) => n !== b.name),
+      );
+    } else {
+      form.setFieldValue('badgeIds', [...curIds, b.id]);
+      form.setFieldValue('badges', [...curNames, b.name]);
+    }
   };
 
   /* Submit */
@@ -201,10 +218,12 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
         price: Number(values.price),
         comparePrice: values.comparePrice ? Number(values.comparePrice) : null,
         stock: Number(values.stock),
-        category: values.category,
+        categoryId: values.categoryId || null,
+        category: values.category || null,
         type: 'NORMAL' as const,
         status: values.status,
-        badges: values.badges,
+        badgeIds: values.badgeIds || [],
+        badges: values.badges || [],
         image: values.images[0] || null,
         images: values.images,
         hasVariants: values.hasVariants,
@@ -245,7 +264,7 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
                   variant="ghost"
                   size="icon"
                   asChild
-                  className="h-8 w-8 shrink-0 rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-600 dark:border-white/10 dark:bg-white/5"
+                  className="hover:border-vca-400 hover:bg-vca-50 hover:text-vca-600 h-8 w-8 shrink-0 rounded-lg border border-gray-200 bg-white text-gray-500 dark:border-white/10 dark:bg-white/5"
                 >
                   <Link to="/admin/products">
                     <ArrowLeft className="h-4 w-4" />
@@ -262,7 +281,7 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
                 <h1 className="text-lg font-bold text-gray-900 dark:text-white">Thêm sản phẩm mới</h1>
                 <Badge
                   variant="outline"
-                  className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-400"
+                  className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-800 dark:bg-vca-950/50 dark:text-vca-400"
                 >
                   Tạo mới
                 </Badge>
@@ -277,14 +296,14 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
               variant="ghost"
               onClick={() => navigate('/admin/products')}
               disabled={submitting}
-              className="h-8 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600 hover:border-amber-400 hover:bg-amber-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
+              className="hover:border-vca-400 hover:bg-vca-50 h-8 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
             >
               Hủy
             </Button>
             <Button
               type="submit"
               disabled={submitting}
-              className="h-8 gap-1.5 rounded-lg bg-amber-500 px-4 text-xs font-semibold text-white hover:bg-amber-600"
+              className="bg-vca-500 hover:bg-vca-600 h-8 gap-1.5 rounded-lg px-4 text-xs font-semibold text-white"
             >
               <Save className="h-3.5 w-3.5" />
               {submitting ? 'Đang lưu...' : 'Lưu sản phẩm'}
@@ -317,7 +336,7 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
                   error={form.errors.slug as string}
                   hint={`Tự động tạo từ tên, tối đa 80 ký tự. Đừng dùng tên quá dài cho slug — hãy rút gọn.`}
                 >
-                  <div className="flex overflow-hidden rounded-lg border border-gray-200 bg-white transition-colors focus-within:border-amber-400 focus-within:ring-1 focus-within:ring-amber-400/30 dark:border-white/10 dark:bg-white/5">
+                  <div className="focus-within:border-vca-400 focus-within:ring-vca-400/30 flex overflow-hidden rounded-lg border border-gray-200 bg-white transition-colors focus-within:ring-1 dark:border-white/10 dark:bg-white/5">
                     <span className="text-muted-foreground flex shrink-0 items-center border-r border-gray-200 bg-gray-50 px-2.5 text-[11px] dark:border-white/10 dark:bg-white/10">
                       /products/
                     </span>
@@ -336,14 +355,21 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
                 </Field>
 
                 {/* Danh mục */}
-                <Field label="Danh mục sản phẩm" required error={form.errors.category as string}>
-                  <Select value={form.values.category} onValueChange={(v) => form.setFieldValue('category', v)}>
+                <Field label="Danh mục sản phẩm" required error={(form.errors.categoryId || form.errors.category) as string}>
+                  <Select
+                    value={form.values.categoryId || '__empty__'}
+                    onValueChange={(v) => {
+                      const cat = categories.find((c) => c.id === v);
+                      form.setFieldValue('categoryId', v === '__empty__' ? '' : v);
+                      form.setFieldValue('category', cat?.name || '');
+                    }}
+                  >
                     <SelectTrigger className="h-9 w-full rounded-lg text-xs">
                       <SelectValue placeholder="Chọn danh mục..." />
                     </SelectTrigger>
                     <SelectContent className="w-full">
                       {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.name} className="text-xs">
+                        <SelectItem key={c.id} value={c.id} className="text-xs">
                           {c.name}
                         </SelectItem>
                       ))}
@@ -366,7 +392,7 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
                   {badges.length === 0 ? (
                     <p className="text-muted-foreground rounded-lg border border-dashed border-gray-200 py-3 text-center text-xs dark:border-white/10">
                       Chưa có nhãn — vào{' '}
-                      <Link to="/admin/badges" className="text-amber-600 hover:underline">
+                      <Link to="/admin/badges" className="text-vca-600 hover:underline">
                         Quản lý Nhãn
                       </Link>{' '}
                       để thêm
@@ -374,22 +400,22 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {badges.map((b) => {
-                        const selected = form.values.badges.includes(b.name);
+                        const selected = (form.values.badgeIds || []).includes(b.id) || form.values.badges.includes(b.name);
                         return (
                           <button
                             key={b.id}
                             type="button"
-                            onClick={() => toggleBadge(b.name)}
+                            onClick={() => toggleBadge(b)}
                             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-all ${
                               selected
-                                ? 'border-amber-400 bg-amber-50 text-amber-700 shadow-sm dark:bg-amber-500/10 dark:text-amber-300'
-                                : 'border-gray-200 bg-white text-gray-600 hover:border-amber-300 hover:bg-amber-50/50 dark:border-white/10 dark:bg-white/5 dark:text-gray-400'
+                                ? 'border-vca-400 bg-vca-50 text-vca-700 dark:bg-vca-500/10 dark:text-vca-300 shadow-sm'
+                                : 'hover:border-vca-300 hover:bg-vca-50/50 border-gray-200 bg-white text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-400'
                             }`}
                           >
                             <span
                               className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
                                 selected
-                                  ? 'border-amber-500 bg-amber-500 text-white'
+                                  ? 'border-vca-500 bg-vca-500 text-white'
                                   : 'border-gray-300 bg-white dark:border-white/30 dark:bg-white/10'
                               }`}
                             >
@@ -497,7 +523,7 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
 
                 {/* Status hint */}
                 {form.values.status === 'DRAFT' && (
-                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                  <p className="bg-vca-50 text-vca-700 dark:bg-vca-500/10 dark:text-vca-400 rounded-lg px-3 py-2 text-[11px]">
                     Bản nháp — sản phẩm sẽ không hiển thị với khách hàng cho đến khi chuyển sang Đang bán.
                   </p>
                 )}
@@ -546,3 +572,5 @@ export default function NewProductPage({ loaderData }: Route.ComponentProps) {
     </TooltipProvider>
   );
 }
+
+export const meta = () => [{ title: 'Thêm sản phẩm — VCA TCG Admin' }];

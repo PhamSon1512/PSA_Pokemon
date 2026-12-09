@@ -4,6 +4,7 @@ import { z } from 'zod';
 // Use z.string().min(1) for required string vars, z.any() for CF bindings.
 const EnvSchema = z.object({
   // String secrets / config vars
+  // HS256 secret: short secrets can be brute-forced offline from any issued token.
   JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
   R2_PUBLIC_URL: z.string().url('R2_PUBLIC_URL must be a valid URL'),
   ENVIRONMENT: z.string().min(1, 'ENVIRONMENT is required'),
@@ -32,6 +33,11 @@ export function validateEnv(env: Cloudflare.Env): void {
     throw new Error(
       `[Worker] Environment validation failed:\n${errors}\n\nPlease set them in .dev.vars (local) or the Cloudflare dashboard (production).`,
     );
+  }
+
+  // HS256 secrets shorter than 32 chars can be brute-forced offline from any issued token.
+  if (String((env as any).JWT_SECRET).length < 32) {
+    console.warn('[Worker] JWT_SECRET is shorter than 32 characters — rotate it to a long random value.');
   }
 
   validated = true;

@@ -6,7 +6,7 @@ const schema = { users, media, roles, permissions, rolePermissions, settings, sc
 
 // Create Drizzle D1 client from Cloudflare context binding
 export function getDb(context: AppLoadContext) {
-  return drizzle(context.cloudflare.env.DB, { schema });
+  return drizzle(context.cloudflare.env.DB, { schema, relations: schemaRelations });
 }
 
 /** Shared Drizzle DB type — use in services instead of re-declaring ReturnType<typeof getDb> */

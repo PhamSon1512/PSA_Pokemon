@@ -178,7 +178,7 @@ export function ProductFormDialog({ open, onOpenChange, initialValues, onSuccess
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto rounded-2xl p-6 dark:border-white/10 dark:bg-[#111827]">
+      <DialogContent className="max-h-[90vh] max-w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-6 sm:max-w-3xl dark:border-white/10 dark:bg-[#111827]">
         <form onSubmit={handleSubmit} className="space-y-6">
           <DialogHeader className="border-b pb-4 dark:border-white/10">
             <DialogTitle className="text-xl font-bold dark:text-white">
@@ -227,7 +227,7 @@ export function ProductFormDialog({ open, onOpenChange, initialValues, onSuccess
                 <Label htmlFor="slug" className="text-xs font-semibold">
                   Đường dẫn SEO (Slug) <span className="text-red-500">*</span>
                 </Label>
-                <div className="flex rounded-lg border focus-within:ring-1 focus-within:ring-amber-500">
+                <div className="focus-within:ring-vca-500 flex rounded-lg border focus-within:ring-1">
                   <span className="text-muted-foreground flex items-center rounded-l-lg bg-gray-100 px-3 text-xs dark:bg-white/10">
                     /products/
                   </span>
@@ -363,7 +363,7 @@ export function ProductFormDialog({ open, onOpenChange, initialValues, onSuccess
                         onClick={() => handleBadgeToggle(b)}
                         className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                           isSelected
-                            ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'
+                            ? 'border-vca-500 bg-vca-50 text-vca-700 dark:bg-vca-500/10 dark:text-vca-400'
                             : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300'
                         }`}
                       >
@@ -419,7 +419,7 @@ export function ProductFormDialog({ open, onOpenChange, initialValues, onSuccess
             <Button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-amber-500 text-xs font-semibold text-white hover:bg-amber-600"
+              className="bg-vca-500 hover:bg-vca-600 rounded-lg text-xs font-semibold text-white"
             >
               {submitting ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Tạo mới sản phẩm'}
             </Button>

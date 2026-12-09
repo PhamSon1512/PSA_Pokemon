@@ -127,6 +127,9 @@ export type ErrorCode =
   | 'STACK_OVERFLOW'
   | 'OUT_OF_MEMORY'
   | 'INTERNAL_SERVER_ERROR'
+  | 'CATEGORY_IN_USE'
+  | 'BADGE_IN_USE'
+  | 'FEATURED_ITEM_EXISTS'
   | `APP_ERROR_${number}`;
 
 export type ErrorSeverity = 'low' | 'medium' | 'high' | 'critical';

@@ -20,3 +20,5 @@ export default function AccountProductsPage() {
     </div>
   );
 }
+
+export const meta = () => [{ title: 'Sản phẩm của tôi — VCA TCG' }];

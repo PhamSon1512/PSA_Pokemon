@@ -7,8 +7,9 @@ import { ChevronLeft, ChevronRight, Edit, Eye, Plus, RefreshCw, Search, Trash2 }
 import { toast } from 'sonner';
 import xior from 'xior';
 import { getDb } from '~/.server/db';
-import { requireAuthSession } from '~/.server/guard';
+import { requireAdminSession } from '~/.server/guard';
 import { listAdminProducts } from '~/.server/services/product.service';
+import { RowActions } from '~/components/admin/kit';
 import { ProductDeleteDialog } from '~/components/admin/ProductDeleteDialog';
 import { ProductDetailDialog } from '~/components/admin/ProductDetailDialog';
 import { Badge } from '~/components/ui/badge';
@@ -20,7 +21,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/comp
 
 /* ─────────────────────── Loader ─────────────────────── */
 export async function loader({ request, context }: Route.LoaderArgs) {
-  await requireAuthSession(request, context);
+  await requireAdminSession(request, context);
   const db = getDb(context);
   const url = new URL(request.url);
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
@@ -154,8 +155,8 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl dark:text-white">Quản lý Sản phẩm</h1>
-              <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-400">
-                CardVault CMS
+              <span className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-900 dark:bg-vca-950 dark:text-vca-400 rounded-md border px-2 py-0.5 text-xs font-semibold">
+                VCA TCG CMS
               </span>
             </div>
             <p className="text-muted-foreground mt-1 text-sm">Danh sách sản phẩm, thiết lập giá bán & tối ưu hóa tìm kiếm SEO.</p>
@@ -168,7 +169,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
                   variant="ghost"
                   size="icon"
                   onClick={() => navigate(0)}
-                  className="h-9 w-9 cursor-pointer rounded-lg border border-gray-200 bg-white text-gray-700 transition-colors hover:border-amber-500 hover:bg-amber-50 hover:text-amber-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-amber-500/10 dark:hover:text-amber-400"
+                  className="hover:border-vca-500 hover:bg-vca-50 hover:text-vca-600 dark:hover:bg-vca-500/10 dark:hover:text-vca-400 h-9 w-9 cursor-pointer rounded-lg border border-gray-200 bg-white text-gray-700 transition-colors dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
                 >
                   <RefreshCw className="h-4 w-4" />
                 </Button>
@@ -180,7 +181,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
 
             <Button
               asChild
-              className="h-9 cursor-pointer gap-2 rounded-lg bg-amber-500 px-4 text-xs font-semibold text-white shadow-xs hover:bg-amber-600"
+              className="bg-vca-500 hover:bg-vca-600 h-9 cursor-pointer gap-2 rounded-lg px-4 text-xs font-semibold text-white shadow-xs"
             >
               <Link to="/admin/products/new">
                 <Plus className="h-4 w-4" /> Thêm sản phẩm mới
@@ -196,7 +197,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               {/* Search */}
               <div className="group relative w-full max-w-sm sm:w-64 sm:flex-1">
-                <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transition-colors group-focus-within:text-amber-500 group-hover:text-amber-500" />
+                <Search className="text-muted-foreground group-focus-within:text-vca-500 group-hover:text-vca-500 absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transition-colors" />
                 <Input
                   placeholder="Tìm theo tên, slug, danh mục..."
                   value={localSearch}
@@ -208,7 +209,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Category filter */}
                 <Select value={category} onValueChange={(v) => updateParam('category', v)}>
-                  <SelectTrigger className="h-9 w-[190px] rounded-lg text-xs hover:border-amber-500 focus:ring-amber-500">
+                  <SelectTrigger className="hover:border-vca-500 focus:ring-vca-500 h-9 w-[190px] rounded-lg text-xs">
                     <SelectValue placeholder="Tất cả danh mục" />
                   </SelectTrigger>
                   <SelectContent className="max-h-60">
@@ -238,7 +239,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
 
                 {/* Status filter */}
                 <Select value={status} onValueChange={(v) => updateParam('status', v)}>
-                  <SelectTrigger className="h-9 w-[165px] rounded-lg text-xs hover:border-amber-500 focus:ring-amber-500">
+                  <SelectTrigger className="hover:border-vca-500 focus:ring-vca-500 h-9 w-[165px] rounded-lg text-xs">
                     <SelectValue placeholder="Tất cả trạng thái" />
                   </SelectTrigger>
                   <SelectContent>
@@ -259,7 +260,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
 
                 {/* Sort */}
                 <Select value={sortBy} onValueChange={(v) => updateParam('sortBy', v)}>
-                  <SelectTrigger className="h-9 w-[165px] rounded-lg text-xs hover:border-amber-500 focus:ring-amber-500">
+                  <SelectTrigger className="hover:border-vca-500 focus:ring-vca-500 h-9 w-[165px] rounded-lg text-xs">
                     <SelectValue placeholder="Sắp xếp" />
                   </SelectTrigger>
                   <SelectContent>
@@ -292,7 +293,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
                     <th className="px-4 py-3">Giá bán (VNĐ)</th>
                     <th className="px-4 py-3">Tồn kho / Đã bán</th>
                     <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
+                    <th className="w-14 px-4 py-3" aria-label="Thao tác" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white dark:divide-white/5 dark:bg-transparent">
@@ -304,7 +305,11 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
                         : 0;
 
                     return (
-                      <tr key={product.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5">
+                      <tr
+                        key={product.id}
+                        onClick={() => handleOpenDetail(product)}
+                        className="group cursor-pointer transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"
+                      >
                         <td className="text-muted-foreground px-4 py-3 text-center font-mono font-medium">{pageStart + index}</td>
 
                         <td className="px-4 py-3">
@@ -324,7 +329,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
                             <div className="min-w-0">
                               <h3
                                 onClick={() => handleOpenDetail(product)}
-                                className="line-clamp-2 cursor-pointer font-semibold text-gray-900 hover:text-amber-600 dark:text-white"
+                                className="hover:text-vca-600 line-clamp-2 cursor-pointer font-semibold text-gray-900 dark:text-white"
                                 title={product.name}
                               >
                                 {product.name}
@@ -344,7 +349,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
                                 {product.badges.slice(0, 2).map((b: string, i: number) => (
                                   <span
                                     key={i}
-                                    className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400"
+                                    className="bg-vca-50 text-vca-700 dark:bg-vca-500/10 dark:text-vca-400 rounded px-1.5 py-0.5 text-[10px] font-semibold"
                                   >
                                     {b}
                                   </span>
@@ -374,58 +379,29 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
 
                         <td className="px-4 py-3">{getStatusBadge(product.status)}</td>
 
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 rounded-lg hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/30"
-                                  onClick={() => handleOpenDetail(product)}
-                                >
-                                  <Eye className="h-4 w-4" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent side="top">
-                                <p>Xem chi tiết</p>
-                              </TooltipContent>
-                            </Tooltip>
-
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  asChild
-                                  className="h-8 w-8 rounded-lg hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-900/30"
-                                >
-                                  <Link to={`/admin/products/${product.id}/edit`}>
-                                    <Edit className="h-4 w-4" />
-                                  </Link>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent side="top">
-                                <p>Chỉnh sửa sản phẩm</p>
-                              </TooltipContent>
-                            </Tooltip>
-
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 rounded-lg text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/30"
-                                  onClick={() => handleOpenDelete(product)}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent side="top">
-                                <p>Xóa mềm sản phẩm</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </div>
+                        <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                          <RowActions
+                            label={`Thao tác với ${product.name}`}
+                            actions={[
+                              {
+                                label: 'Xem chi tiết',
+                                icon: <Eye className="h-4 w-4" />,
+                                onSelect: () => handleOpenDetail(product),
+                              },
+                              {
+                                label: 'Chỉnh sửa',
+                                icon: <Edit className="h-4 w-4" />,
+                                onSelect: () => navigate(`/admin/products/${product.id}/edit`),
+                              },
+                              {
+                                label: 'Xoá sản phẩm',
+                                icon: <Trash2 className="h-4 w-4" />,
+                                destructive: true,
+                                separated: true,
+                                onSelect: () => handleOpenDelete(product),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );
@@ -463,7 +439,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
               <div className="flex items-center gap-2">
                 {/* Page size */}
                 <Select value={String(pageSize)} onValueChange={(v) => updateParam('pageSize', v)}>
-                  <SelectTrigger className="h-8 w-[100px] rounded-lg text-[11px] hover:border-amber-500 focus:ring-amber-500 dark:border-white/10 dark:bg-white/5">
+                  <SelectTrigger className="hover:border-vca-500 focus:ring-vca-500 h-8 w-[100px] rounded-lg text-[11px] dark:border-white/10 dark:bg-white/5">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -508,7 +484,7 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
                         variant={p === page ? 'default' : 'ghost'}
                         size="icon"
                         className={`h-8 w-8 rounded-lg text-xs ${
-                          p === page ? 'bg-amber-500 text-white hover:bg-amber-600' : 'border border-gray-200 dark:border-white/10'
+                          p === page ? 'bg-vca-500 hover:bg-vca-600 text-white' : 'border border-gray-200 dark:border-white/10'
                         }`}
                         disabled={total === 0}
                         onClick={() => goToPage(p)}
@@ -545,3 +521,5 @@ export default function AdminProductsList({ loaderData }: Route.ComponentProps) 
     </TooltipProvider>
   );
 }
+
+export const meta = () => [{ title: 'Quản lý sản phẩm — VCA TCG Admin' }];

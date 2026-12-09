@@ -301,7 +301,7 @@ export function ProductVariantsManager({
                       {/* Ảnh */}
                       <td className="p-2 align-top">
                         <div
-                          className={`relative mx-auto flex h-10 w-10 items-center justify-center overflow-hidden rounded-md border border-dashed transition-colors dark:bg-gray-800 ${draggingIndex === i ? 'border-amber-500 bg-amber-50 dark:border-amber-500 dark:bg-amber-500/10' : 'border-gray-300 bg-gray-50 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-700'}`}
+                          className={`relative mx-auto flex h-10 w-10 items-center justify-center overflow-hidden rounded-md border border-dashed transition-colors dark:bg-gray-800 ${draggingIndex === i ? 'border-vca-500 bg-vca-50 dark:border-vca-500 dark:bg-vca-500/10' : 'border-gray-300 bg-gray-50 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-700'}`}
                           onDragOver={(e) => handleDragOver(e, i)}
                           onDragLeave={handleDragLeave}
                           onDrop={(e) => handleDrop(e, i)}
@@ -327,7 +327,7 @@ export function ProductVariantsManager({
                             </div>
                           ) : (
                             <Label className="flex h-full w-full cursor-pointer items-center justify-center">
-                              <ImageIcon className="h-4 w-4 text-gray-400 transition-colors group-hover:text-amber-500" />
+                              <ImageIcon className="group-hover:text-vca-500 h-4 w-4 text-gray-400 transition-colors" />
                               <input
                                 type="file"
                                 className="hidden"
@@ -372,7 +372,7 @@ export function ProductVariantsManager({
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-9 w-full justify-between bg-transparent px-3 text-xs font-normal text-gray-500 shadow-xs transition-all hover:border-amber-500 hover:bg-amber-500/5 focus-visible:border-amber-500 focus-visible:ring-[3px] focus-visible:ring-amber-500/20 dark:hover:bg-amber-500/10"
+                              className="hover:border-vca-500 hover:bg-vca-500/5 focus-visible:border-vca-500 focus-visible:ring-vca-500/20 dark:hover:bg-vca-500/10 h-9 w-full justify-between bg-transparent px-3 text-xs font-normal text-gray-500 shadow-xs transition-all focus-visible:ring-[3px]"
                             >
                               {v.condition || v.language || v.finish ? 'Đã thiết lập' : '+ Thêm'}
                             </Button>
@@ -504,7 +504,7 @@ export function ProductVariantsManager({
             variant="outline"
             size="sm"
             onClick={addVariant}
-            className="mt-3 border-dashed border-gray-300 text-amber-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 dark:border-gray-700 dark:text-amber-500 dark:hover:border-amber-500/50 dark:hover:bg-amber-500/10"
+            className="text-vca-600 hover:border-vca-300 hover:bg-vca-50 hover:text-vca-700 dark:text-vca-500 dark:hover:border-vca-500/50 dark:hover:bg-vca-500/10 mt-3 border-dashed border-gray-300 dark:border-gray-700"
           >
             <Plus className="mr-1.5 h-4 w-4" />
             Thêm biến thể mới
@@ -514,7 +514,10 @@ export function ProductVariantsManager({
 
       {/* Image Preview Dialog */}
       <Dialog open={!!previewImage} onOpenChange={(open) => !open && setPreviewImage(null)}>
-        <DialogContent className="max-w-3xl border-none bg-transparent p-0 shadow-none" showCloseButton={false}>
+        <DialogContent
+          className="max-w-[calc(100%-2rem)] border-none bg-transparent p-0 shadow-none sm:max-w-3xl"
+          showCloseButton={false}
+        >
           {previewImage && (
             <div className="relative flex items-center justify-center">
               <img src={previewImage} alt="Preview" className="max-h-[85vh] w-auto rounded-md object-contain shadow-2xl" />

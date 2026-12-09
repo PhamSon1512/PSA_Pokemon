@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { AppTooltip } from './app-tooltip';
 import { Button } from './button';
 
 export function ModeToggle() {
@@ -13,7 +14,7 @@ export function ModeToggle() {
 
   if (!mounted) {
     return (
-      <Button variant="ghost" size="icon" className="h-9 w-9 opacity-50">
+      <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full opacity-50">
         <Sun className="h-[1.1rem] w-[1.1rem]" />
         <span className="sr-only">Chuyển đổi giao diện</span>
       </Button>
@@ -26,21 +27,30 @@ export function ModeToggle() {
     else setTheme('light');
   };
 
+  const label =
+    theme === 'dark'
+      ? 'Giao diện tối · bấm để theo hệ thống'
+      : theme === 'light'
+        ? 'Giao diện sáng · bấm để chuyển tối'
+        : 'Theo hệ thống · bấm để chuyển sáng';
+
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={cycleTheme}
-      className="h-9 w-9 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-0 focus-visible:ring-offset-0 dark:hover:bg-gray-800 dark:hover:text-gray-50"
-    >
-      {theme === 'dark' ? (
-        <Moon className="text-brand-dark h-[1.1rem] w-[1.1rem]" />
-      ) : theme === 'light' ? (
-        <Sun className="text-brand-dark h-[1.1rem] w-[1.1rem]" />
-      ) : (
-        <Monitor className="text-brand-dark h-[1.1rem] w-[1.1rem]" />
-      )}
-      <span className="sr-only">Chuyển đổi giao diện</span>
-    </Button>
+    <AppTooltip content={label} side="bottom">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={label}
+        onClick={cycleTheme}
+        className="hover:bg-vca-50 focus-visible:ring-vca-500/40 h-9 w-9 rounded-full transition-colors focus-visible:ring-2 dark:hover:bg-white/10"
+      >
+        {theme === 'dark' ? (
+          <Moon className="text-brand-dark h-[1.1rem] w-[1.1rem]" />
+        ) : theme === 'light' ? (
+          <Sun className="text-brand-dark h-[1.1rem] w-[1.1rem]" />
+        ) : (
+          <Monitor className="text-brand-dark h-[1.1rem] w-[1.1rem]" />
+        )}
+      </Button>
+    </AppTooltip>
   );
 }

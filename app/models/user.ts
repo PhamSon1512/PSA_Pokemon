@@ -21,11 +21,18 @@ export const users = table(
     wardId: text('ward_id'),
     detailedAddress: text('detailed_address'),
     addressType: text('address_type'),
+    avatar: text('avatar'),
     // SEC-8: 'set null' instead of 'set default' — SQLite does not support ON DELETE SET DEFAULT.
     // LOGIC-19: role 'user' MUST be seeded in DB before any signup — FK will fail otherwise.
     role: text('role')
       .default('user')
       .references(() => roles.slug, { onDelete: 'set null' }),
+    status: text('status', { enum: ['ACTIVE', 'LOCKED'] })
+      .notNull()
+      .default('ACTIVE'),
+    lockedAt: integer('locked_at', { mode: 'timestamp' }),
+    // VCA wallet (VND). Mutate only inside db.batch(); DB trigger aborts if it goes negative.
+    walletBalance: integer('wallet_balance').notNull().default(0),
     // LOGIC-18: stores SHA-256(refreshJWT), NOT the plain JWT.
     // Direct DB inserts MUST also store a hash — plain tokens will break auth.
     refreshToken: text('refresh_token'),

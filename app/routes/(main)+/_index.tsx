@@ -1,454 +1,736 @@
+import type { ReactNode } from 'react';
 import type { Route } from './+types/_index';
-import { useEffect, useRef, useState } from 'react';
-import { useFetcher, useNavigate } from 'react-router';
-import Autoplay from 'embla-carousel-autoplay';
-import { CheckCircle2, ChevronRight, FileBadge, QrCode, Search, ShieldCheck } from 'lucide-react';
+import type { PublicMysteryPack } from '~/.server/services/mystery.service';
+import type { SiteFeatures } from '~/.server/services/settings.service';
+import type { CardRailHandle } from '~/components/mystery/CardRail';
+import type { RecentPull } from '~/components/mystery/RecentPullsFlip';
+import type { PriceTier } from '~/lib/mystery';
+import type { SiteContent } from '~/lib/site-content';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useOutletContext, useRevalidator, useSearchParams } from 'react-router';
+import { ArrowRight, ChevronLeft, ChevronRight, Eye, Hand, Loader2, ScrollText, ShieldCheck, Truck, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
+import { useSnapshot } from 'valtio';
 import { getDb } from '~/.server/db';
-import { searchCards } from '~/.server/services/card.service';
-import { getPublicProducts } from '~/.server/services/product.service';
-import { FakePurchaseTicker } from '~/components/store/FakePurchaseTicker';
+import { getOptionalUserId } from '~/.server/guard';
+import { getHomepagePack, listRecentPublicPulls } from '~/.server/services/mystery.service';
+import { getWalletBalance } from '~/.server/services/wallet.service';
+import { CardArt, FoilFrame } from '~/components/mystery/CardArt';
+import { CardDetailDialog } from '~/components/mystery/CardDetailDialog';
+import { CardRail } from '~/components/mystery/CardRail';
+import { OddsDialog } from '~/components/mystery/OddsDialog';
+import { PackSpinner } from '~/components/mystery/PackSpinner';
+import { RecentPullsFlip } from '~/components/mystery/RecentPullsFlip';
+import { AppTooltip } from '~/components/ui/app-tooltip';
 import { Button } from '~/components/ui/button';
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '~/components/ui/carousel';
-import { addToCart, store } from '~/lib/store';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '~/components/ui/dialog';
+import { CandyCane, ChristmasTree, GiftBox, HangingBauble, SnowDrift } from '~/components/xmas/decor';
+import { http } from '~/lib/http';
+import { formatBps, formatRate, perPullPrice, RARITY_META, savingPct } from '~/lib/mystery';
+import { DEFAULT_CONTENT } from '~/lib/site-content';
+import { store } from '~/lib/store';
+import { cn } from '~/lib/utils';
+import { formatVnd } from '~/lib/wallet';
 
-export async function loader({ context }: Route.LoaderArgs) {
-  const db = getDb(context);
-  const showcaseCards = await searchCards(db, '');
-  const products = await getPublicProducts(db);
-  return { showcaseCards, products };
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const db = getDb(context) as any;
+  const userId = await getOptionalUserId(request, context);
+  const [pack, recent, walletBalance] = await Promise.all([
+    getHomepagePack(db),
+    listRecentPublicPulls(db, 14),
+    userId ? getWalletBalance(db, userId).catch(() => null) : Promise.resolve(null),
+  ]);
+  return { pack, recent, walletBalance };
 }
 
-export default function IndexPage({ loaderData }: Route.ComponentProps) {
-  const { showcaseCards, products } = loaderData;
+export const meta: Route.MetaFunction = ({ matches }) => {
+  // SEO copy comes from the layout loader's settings (admin → Nội dung website → SEO).
+  const layout = matches.find((m) => (m as { data?: { settings?: { content?: SiteContent } } } | undefined)?.data?.settings);
+  const c = (layout?.data as { settings?: { content?: SiteContent } } | undefined)?.settings?.content ?? DEFAULT_CONTENT;
+  return [
+    { title: 'VCA TCG — Túi mù thẻ Pokémon TCG, tỷ lệ công khai từng lá' },
+    { name: 'description', content: c.seoDescription },
+    { property: 'og:title', content: 'VCA TCG — Túi mù thẻ Pokémon TCG' },
+    { property: 'og:description', content: c.seoDescription },
+    { property: 'og:type', content: 'website' },
+    ...(c.ogImageUrl ? [{ property: 'og:image', content: c.ogImageUrl }] : []),
+  ];
+};
+
+type Card = PublicMysteryPack['cards'][number];
+
+interface PullResult {
+  pullId: string;
+  name: string;
+  rarity: string;
+  imageUrl: string | null;
+  rateBps: number;
+}
+
+function RailCard({ c }: { c: Card }) {
+  return (
+    <figure className="group w-[124px]">
+      <FoilFrame className="p-[4px] shadow-[0_14px_24px_-12px_rgba(0,0,0,0.6)] transition-transform duration-300 group-hover:-translate-y-1.5">
+        <CardArt name={c.name} rarity={c.rarity} imageUrl={c.imageUrl} className="h-[164px]" small />
+      </FoilFrame>
+      <figcaption className="mt-2 flex items-center gap-1.5 px-0.5 text-[11px] text-white/70">
+        <i className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: RARITY_META[c.rarity]?.color }} />
+        <span className="truncate">{c.name}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function Stat({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 px-3 first:pl-0 last:pr-0">
+      <dt className="text-[10.5px] font-semibold tracking-[0.12em] text-[#8a7a58] uppercase">{label}</dt>
+      <dd className="text-vca-950 mt-1 truncate text-[15.5px] leading-tight font-bold tabular-nums sm:text-[18px]">{children}</dd>
+    </div>
+  );
+}
+
+export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
+  const { pack, recent, walletBalance } = loaderData as unknown as {
+    pack: PublicMysteryPack | null;
+    recent: RecentPull[];
+    walletBalance: number | null;
+  };
+  const outlet = (useOutletContext<{ xmas?: boolean; settings?: { content?: SiteContent; features?: SiteFeatures } }>() ?? {}) as {
+    xmas?: boolean;
+    settings?: { content?: SiteContent; features?: SiteFeatures };
+  };
+  const xmas = outlet.xmas;
+  const content = outlet.settings?.content ?? DEFAULT_CONTENT;
+  const openPaused = outlet.settings?.features?.mysteryOpen === false;
+  const snap = useSnapshot(store);
   const navigate = useNavigate();
-  const [searchCode, setSearchCode] = useState('');
-  const [showResult, setShowResult] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const revalidator = useRevalidator();
+  /** Pull count of the tier being opened (null = idle). */
+  const [opening, setOpening] = useState<number | null>(null);
+  const [results, setResults] = useState<PullResult[] | null>(null);
+  const [spinning, setSpinning] = useState<PullResult[] | null>(null);
+  const [oddsOpen, setOddsOpen] = useState(false);
+  const [detail, setDetail] = useState<Card | null>(null);
+  const railA = useRef<CardRailHandle | null>(null);
+  const railB = useRef<CardRailHandle | null>(null);
 
-  const fetcher = useFetcher();
+  const cards = pack?.cards ?? [];
+  const drawable = cards.filter((c) => c.drawable);
+  const spinPool = useMemo(
+    () => drawable.map((c) => ({ name: c.name, rarity: c.rarity, imageUrl: c.imageUrl, ratePct: c.ratePct })),
+    [pack?.id, cards.length],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
+  // One button per price tier set by the admin; the tier price is exactly what the server charges.
+  const tiers: PriceTier[] = pack?.priceTiers ?? [];
+  const singlePrice = tiers.find((t) => t.pulls === 1)?.price ?? pack?.price ?? 0;
+  const stockPct = pack?.totalStock ? Math.max(0, Math.min(100, (pack.remainingStock / pack.totalStock) * 100)) : 0;
+  const topOdds = drawable
+    .slice()
+    .sort((a, b) => a.ratePct - b.ratePct)
+    .slice(0, 3);
 
+  const status = !pack
+    ? { label: 'Sắp mở bán', tone: 'bg-[#efe9dc] text-[#7a6a48]', dot: 'bg-[#b8a57c]' }
+    : pack.remainingStock <= 0
+      ? { label: 'Đã bán hết', tone: 'bg-ruby-50 text-ruby-700', dot: 'bg-ruby-500' }
+      : pack.openable
+        ? { label: 'Đang mở bán', tone: 'bg-[#e6f2ea] text-[#1f6b3f]', dot: 'bg-[#2e9b5a]' }
+        : { label: 'Tạm ngưng', tone: 'bg-[#efe9dc] text-[#7a6a48]', dot: 'bg-[#b8a57c]' };
+
+  // Deep link from header search: /?card=<packCardId> opens that card's detail.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedCard = searchParams.get('card');
   useEffect(() => {
-    if (searchCode.trim().length >= 2) {
-      fetcher.load(`/api/public/cards/search?q=${searchCode.trim()}`);
+    if (!linkedCard) return;
+    const hit = cards.find((c) => c.id === linkedCard);
+    if (hit) setDetail(hit);
+    setSearchParams(
+      (p) => {
+        p.delete('card');
+        return p;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  }, [linkedCard]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rowA = cards.filter((_, i) => i % 2 === 0);
+  const rowB = cards.filter((_, i) => i % 2 === 1);
+
+  const handleOpen = async (tier: PriceTier) => {
+    if (!pack || opening != null) return;
+    const cost = tier.price;
+    if (pack.remainingStock < tier.pulls) {
+      toast.info(`Túi chỉ còn ${pack.remainingStock} lượt, bạn chọn gói nhỏ hơn nhé`);
+      return;
     }
-  }, [searchCode]);
-
-  const searchResults = fetcher.data || [];
-
-  const handleSearch = (e?: React.FormEvent, cert?: string) => {
-    if (e) e.preventDefault();
-    const code = cert || searchCode.trim();
-    if (code) {
-      navigate(`/verify/${code}`);
+    if (openPaused) {
+      toast.info('VCA đang tạm ngưng mở túi, bạn quay lại sau nhé');
+      return;
     }
-  };
-
-  const handleChipClick = (code: string) => {
-    setSearchCode(code);
-  };
-
-  const handleAddToCart = (product: any) => {
-    if (!store.user) {
-      toast.error('Vui lòng đăng nhập để thêm vào giỏ hàng');
+    if (!snap.user) {
+      toast.info('Đăng nhập để mở túi, chỉ mất vài giây');
       navigate('/login');
       return;
     }
-    addToCart(product);
-    toast.success('Sản phẩm đã được thêm vào giỏ hàng');
+    if (walletBalance != null && walletBalance < cost) {
+      toast.error(`Số dư ví chưa đủ, cần ${formatVnd(cost)}`, {
+        action: { label: 'Nạp ví', onClick: () => navigate('/account/wallet') },
+      });
+      return;
+    }
+    setDetail(null);
+    setOddsOpen(false);
+    setOpening(tier.pulls);
+    const started = Date.now();
+    try {
+      const res = await http.post<{ results: PullResult[] }>(`/api/mystery/packs/${pack.id}/open`, { quantity: tier.pulls });
+      // Keep the shake visible briefly so the reveal feels intentional.
+      await new Promise((r) => setTimeout(r, Math.max(0, 450 - (Date.now() - started))));
+      setSpinning(res.data.results);
+      revalidator.revalidate();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Chưa mở được túi, bạn thử lại giúp VCA nhé');
+      revalidator.revalidate();
+    } finally {
+      setOpening(null);
+    }
   };
 
+  const nudge = (dir: 1 | -1) => {
+    railA.current?.nudge(dir);
+    railB.current?.nudge(dir === 1 ? -1 : 1);
+  };
+
+  const best = results?.slice().sort((a, b) => a.rateBps - b.rateBps)[0];
+
   return (
-    <>
-      <section className="relative min-h-[355px] overflow-hidden bg-gradient-to-br from-[#5a2a08] via-[#a84f09] to-[#8e3e06] px-0 pt-9 pb-10">
-        {/* Decorative backgrounds */}
-        <div className="pointer-events-none absolute top-[38px] -left-[70px] h-[210px] w-[280px] skew-x-[-14deg] bg-gradient-to-br from-transparent from-[38%] via-[rgba(255,196,92,0.22)] via-[44%] to-transparent to-[45%] opacity-55"></div>
-        <div className="pointer-events-none absolute -right-[60px] -bottom-[15px] h-[250px] w-[360px] rotate-180 skew-x-[12deg] bg-gradient-to-br from-transparent from-[42%] via-[rgba(255,238,207,0.18)] via-[49%] to-transparent to-[50%] opacity-55"></div>
+    <div className="text-vca-950 dark:bg-vca-950 bg-[#f6f4ef]">
+      {/* ── HERO: fits one screen at 100% zoom on a 1080p display ─────────── */}
+      <section className="bg-vca-950 relative isolate overflow-hidden text-white">
+        {content.heroImageUrl && (
+          <img src={content.heroImageUrl} alt="" aria-hidden className="absolute inset-0 -z-20 h-full w-full object-cover" />
+        )}
+        <div
+          className={cn(
+            'absolute inset-0 -z-10',
+            content.heroImageUrl
+              ? 'bg-[radial-gradient(ellipse_80%_70%_at_78%_0%,#1d3f86e0_0%,#0d2149eb_45%,#081530f5_80%)]'
+              : 'bg-[radial-gradient(ellipse_80%_70%_at_78%_0%,#1d3f86_0%,#0d2149_45%,#081530_80%)]',
+          )}
+        />
+        <div className="vca-stars absolute inset-0 -z-10 opacity-[0.22]" />
+        <div className="bg-gold-400/10 absolute -bottom-40 left-[20%] -z-10 h-[360px] w-[620px] rounded-full blur-[110px]" />
 
-        <div className="relative z-10 container flex flex-col items-center text-center">
-          <span className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-extrabold tracking-[0.3px] text-[#fff2d9]">
-            ✦ AUTHENTICATE • GRADE • DISCOVER • TRADE
-          </span>
-          <h1 className="my-1.5 flex w-full flex-col items-center justify-center gap-1 text-[26px] leading-[1.15] font-bold tracking-tight text-white md:flex-row md:gap-2 md:text-[32px] lg:text-[40px]">
-            <span>CardVault —</span> <span className="text-[#ffd28a]">Xác thực giá trị. Nâng tầm bộ sưu tập.</span>
-          </h1>
-          <p className="mt-2 mb-6 max-w-[760px] text-sm leading-[1.65] text-[#ffe8c6] md:text-base">
-            Khám phá hồ sơ thẻ, kiểm tra chứng nhận và đưa ra quyết định sở hữu với đầy đủ thông tin.
-          </p>
+        {xmas && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-0 hidden 2xl:block">
+            <HangingBauble className="absolute top-0 left-[1.5%]" length={46} color="#c81e2c" />
+            <HangingBauble className="absolute top-0 left-[4.5%] [animation-delay:-2s]" length={20} color="#d1aa5f" />
+            <HangingBauble className="absolute top-0 right-[1.5%] [animation-delay:-3s]" length={52} color="#c81e2c" />
+            <HangingBauble className="absolute top-0 right-[4.5%] [animation-delay:-0.5s]" length={24} color="#2f5bb3" />
+          </div>
+        )}
 
-          <div className="relative w-full max-w-[860px]">
-            <form
-              onSubmit={handleSearch}
-              className="flex w-full flex-col items-center gap-2 overflow-hidden rounded-3xl border-[6px] border-white/20 bg-white/40 p-1.5 shadow-[0_18px_38px_rgba(64,24,0,0.28)] backdrop-blur-md md:flex-row"
+        <div className="relative container pt-8 pb-14">
+          {/* Headline row */}
+          <div className="mb-6 grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] lg:gap-10">
+            <div>
+              <p className="text-gold-300 mb-2.5 flex items-center gap-3 text-[11px] font-semibold tracking-[0.28em] uppercase">
+                <span className="bg-gold-300/60 h-px w-8" />
+                {xmas && content.heroEyebrow === DEFAULT_CONTENT.heroEyebrow
+                  ? `Mùa Giáng sinh · ${content.heroEyebrow}`
+                  : content.heroEyebrow}
+              </p>
+              <h1 className="font-display text-[30px] leading-[1.15] font-medium sm:text-[38px] xl:text-[42px]">
+                {content.heroTitle} <em className="vca-foil not-italic">{content.heroTitleAccent}</em>
+              </h1>
+            </div>
+            <p className="text-[14px] leading-[1.7] text-[#b9c5dd]">{content.heroLede}</p>
+          </div>
+
+          <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+            {/* Pack panel */}
+            <div
+              className={cn(
+                'vca-paper text-vca-950 relative flex flex-col rounded-[20px] p-5 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.75)] sm:p-6',
+                opening != null && 'vca-shake',
+              )}
             >
-              <div className="flex min-h-[60px] w-full flex-1 items-center gap-2.5 rounded-2xl bg-white px-4 shadow-inner">
-                <Search className="text-muted-foreground h-5 w-5" />
-                <input
-                  type="text"
-                  value={searchCode}
-                  onChange={(e) => setSearchCode(e.target.value)}
-                  placeholder="Nhập mã chứng nhận (#...) hoặc tên thẻ"
-                  className="w-full border-0 bg-transparent text-[15px] outline-none placeholder:text-[#a6adb7]"
+              <div className="border-gold-400/45 pointer-events-none absolute inset-[6px] rounded-[15px] border" />
+
+              <div className="relative flex flex-col-reverse items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
+                <div className="min-w-0">
+                  <p className="text-gold-600 text-[10.5px] font-semibold tracking-[0.2em] uppercase">
+                    Mystery pack{pack?.label ? ` · ${pack.label}` : ''}
+                  </p>
+                  <h2 className="font-display mt-1 text-[23px] leading-tight font-semibold">
+                    {pack?.name ?? 'Túi mù mới sắp lên kệ'}
+                  </h2>
+                </div>
+                <span
+                  className={cn(
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                    status.tone,
+                  )}
+                >
+                  <i className={cn('h-1.5 w-1.5 rounded-full', status.dot)} />
+                  {status.label}
+                </span>
+              </div>
+              <p className="relative mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[#6b7286]">
+                {pack?.description || 'Đội ngũ VCA đang chuẩn bị combo tiếp theo. Bạn quay lại sau ít phút nhé.'}
+              </p>
+
+              <dl className="divide-gold-400/30 border-gold-400/30 relative mt-4 grid grid-cols-3 divide-x border-y py-3">
+                <Stat label="Giá 1 lượt">{pack ? formatVnd(pack.price) : '—'}</Stat>
+                <Stat label="Còn lại">
+                  {pack ? pack.remainingStock.toLocaleString('vi-VN') : '—'}
+                  <span className="ml-0.5 text-[12px] font-medium text-[#8b8f9c]">
+                    /{pack ? pack.totalStock.toLocaleString('vi-VN') : '—'}
+                  </span>
+                </Stat>
+                <Stat label="Đã mở">{(pack?.openedCount ?? 0).toLocaleString('vi-VN')}</Stat>
+              </dl>
+              <div
+                className="bg-vca-900/10 relative mt-2.5 h-[5px] overflow-hidden rounded-full"
+                role="progressbar"
+                aria-label="Lượt còn lại"
+                aria-valuenow={Math.round(stockPct)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="from-gold-500 to-gold-300 h-full rounded-full bg-gradient-to-r transition-[width] duration-500"
+                  style={{ width: `${stockPct}%` }}
                 />
               </div>
-              <button
-                type="submit"
-                className="bg-brand hover:bg-brand-dark w-full cursor-pointer rounded-2xl px-8 py-4 text-sm font-[850] text-white shadow-lg transition-transform active:scale-95 md:h-[60px] md:w-auto md:min-w-[160px] md:py-0"
-              >
-                Tra cứu
-              </button>
-            </form>
 
-            {/* Autocomplete Dropdown */}
-            {searchCode.trim().length >= 2 && searchResults.length > 0 && (
-              <div className="absolute top-[80px] z-50 w-full overflow-hidden rounded-2xl border border-gray-100 bg-white text-left shadow-2xl dark:border-white/10 dark:bg-[#1a1f26]">
-                {searchResults.map((card: any) => (
-                  <div
-                    key={card.id}
-                    onClick={() => handleSearch(undefined, card.certNumber)}
-                    className="flex cursor-pointer items-center gap-4 border-b border-gray-50 p-4 hover:bg-gray-50 dark:border-white/5 dark:hover:bg-white/5"
-                  >
-                    <div className="h-12 w-8 flex-shrink-0 overflow-hidden rounded bg-gray-100 dark:bg-black/50">
-                      {card.frontImage && <img src={card.frontImage} className="h-full w-full object-cover" />}
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold text-gray-900 dark:text-white">#{card.certNumber}</div>
-                      <div className="line-clamp-1 text-xs text-gray-500 dark:text-gray-400">{card.cardName}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex w-full max-w-[860px] flex-wrap items-center justify-center gap-2 md:justify-start">
-            <span className="text-sm font-semibold text-[#ffe8c6]">Gợi ý:</span>
-            {showcaseCards.slice(0, 3).map((card: any, idx: number) => {
-              const displayLabel = idx % 2 === 0 ? `#${card.certNumber}` : card.subject || `#${card.certNumber}`;
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => handleChipClick(card.certNumber)}
-                  className="cursor-pointer rounded-lg border border-white/40 bg-white/10 px-3 py-1.5 text-[12px] font-bold text-white shadow-[0_4px_0_rgba(255,255,255,0.15)] transition-transform hover:bg-white/20 active:translate-y-1 active:shadow-none"
-                >
-                  {displayLabel}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Market Section */}
-      <section className="bg-bg-color py-14 dark:bg-[#0b0e12]" id="shop">
-        <div className="container">
-          <div className="mb-6 flex flex-col items-start justify-between gap-5 md:flex-row md:items-center">
-            <div className="shrink-0">
-              <h2 className="m-0 text-2xl font-bold tracking-tight dark:text-white">Cửa hàng CardVault</h2>
-              <p className="text-muted-foreground mt-1.5 text-sm dark:text-gray-400">Sản phẩm nổi bật dành cho người sưu tầm.</p>
-            </div>
-            <div className="flex w-full flex-1 justify-center md:w-auto">
-              <FakePurchaseTicker products={products} />
-            </div>
-            <Button variant="link" className="text-brand-dark shrink-0 px-0 font-extrabold" onClick={() => navigate('/products')}>
-              Xem tất cả →
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[220px_1fr]">
-            <aside className="border-line hidden h-fit rounded-2xl border bg-white p-2.5 shadow-sm lg:block dark:border-white/10 dark:bg-[#171c22]">
-              <div className="p-2.5 text-sm font-[850] dark:text-white">Danh mục</div>
-              {['Túi mù (Mystery Bag)', 'Pokemon', 'One Piece', 'Yu-Gi-Oh!', 'Phụ kiện'].map((cat, idx) => (
-                <div
-                  key={idx}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl p-2.5 text-sm transition-colors ${idx === 0 ? 'bg-brand-soft text-brand-dark dark:bg-brand-dark/20 dark:text-brand-light font-[750]' : 'hover:bg-brand-soft hover:text-brand-dark text-[#5a616c] dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white'}`}
-                >
-                  {cat} <ChevronRight className="h-4 w-4 opacity-50" />
+              {/* One button per price tier, kept high so it's visible without scrolling */}
+              <div className="relative mt-5">
+                <div className="text-vca-900 mb-2 flex items-center justify-between text-[11px] font-semibold tracking-[0.14em] uppercase">
+                  <span>Chọn số lượt mở</span>
+                  {pack && pack.remainingStock > 0 && pack.remainingStock < (tiers[tiers.length - 1]?.pulls ?? 1) && (
+                    <span className="tracking-normal text-[#7a8196] normal-case">Còn {pack.remainingStock} lượt</span>
+                  )}
                 </div>
-              ))}
-            </aside>
-
-            <div className="flex w-full min-w-0 flex-col">
-              <Carousel
-                plugins={[Autoplay({ delay: 3000, stopOnMouseEnter: true })]}
-                opts={{
-                  align: 'start',
-                  loop: true,
-                }}
-                className="w-full"
-              >
-                <CarouselContent className="-ml-4">
-                  {products.map((product: any) => {
-                    const mainImage = product.images?.[0] || product.image;
-                    const discount =
-                      product.comparePrice && product.comparePrice > product.price
-                        ? Math.round((1 - product.price / product.comparePrice) * 100)
-                        : null;
-
-                    return (
-                      <CarouselItem key={product.id} className="pl-4 sm:basis-1/2 lg:basis-1/3">
-                        <article
-                          className="border-line flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md dark:border-white/10 dark:bg-[#1f242b]"
-                          onClick={() => navigate(`/products/${product.id}`)}
+                {pack && tiers.length > 0 ? (
+                  <div className={cn('grid gap-2', tiers.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
+                    {tiers.map((t, i) => {
+                      const save = savingPct(t, singlePrice);
+                      const tooFew = pack.remainingStock < t.pulls;
+                      const busyThis = opening === t.pulls;
+                      const primary = i === 0;
+                      return (
+                        <Button
+                          key={t.pulls}
+                          type="button"
+                          disabled={!pack.openable || opening != null || openPaused || tooFew}
+                          onClick={() => handleOpen(t)}
+                          aria-label={`Mở ${t.pulls} lượt, ${formatVnd(t.price)}${save > 0 ? `, tiết kiệm ${save.toFixed(0)}%` : ''}`}
+                          className={cn(
+                            'relative h-auto min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-0 rounded-xl px-3 py-2 text-white transition hover:brightness-110 active:translate-y-px',
+                            primary || tiers.length === 1
+                              ? 'bg-[linear-gradient(180deg,#d42735,#a3172a)] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_0_0_1px_rgba(226,196,131,0.45),0_14px_26px_-12px_rgba(184,25,42,0.85)]'
+                              : 'bg-vca-900 hover:bg-vca-800 shadow-[inset_0_0_0_1px_rgba(226,196,131,0.35)]',
+                            tiers.length % 2 === 1 && i === 0 && tiers.length > 1 && 'col-span-2',
+                          )}
                         >
-                          <div className="relative grid h-[220px] shrink-0 place-items-center overflow-hidden bg-gray-100 dark:bg-gray-800">
-                            {discount && (
-                              <div className="absolute top-0 right-0 z-10 flex flex-col items-center justify-center bg-[#ffe97a] px-2 py-1 text-center font-bold text-[#ee4d2d] shadow-sm">
-                                <span className="text-[10px] leading-none uppercase">Giảm</span>
-                                <span className="text-xs leading-none">{discount}%</span>
-                              </div>
-                            )}
-                            {mainImage ? (
-                              <img src={mainImage} alt={product.name} className="h-full w-full object-cover" />
-                            ) : (
-                              <div className="text-xs text-gray-400">No Image</div>
-                            )}
-                          </div>
-                          <div className="flex flex-1 flex-col p-3">
-                            <h3 className="mb-1.5 line-clamp-2 text-[13px] leading-tight font-medium dark:text-white">
-                              {product.name}
-                            </h3>
-
-                            <div className="mb-2 flex flex-wrap gap-1">
-                              {product.badges?.map((badge: string, idx: number) => (
-                                <span
-                                  key={idx}
-                                  className="border-brand text-brand inline-block rounded-sm border px-1 text-[9px] font-medium"
-                                >
-                                  {badge}
-                                </span>
-                              ))}
-                            </div>
-
-                            <div className="mt-auto flex flex-col gap-2.5 pt-2">
-                              <div className="flex items-end justify-between">
-                                <div className="flex flex-col gap-0.5">
-                                  {product.comparePrice && (
-                                    <div className="text-[11px] text-gray-400 line-through decoration-gray-300">
-                                      ₫{product.comparePrice.toLocaleString('vi-VN')}
-                                    </div>
-                                  )}
-                                  <div className="text-[15px] leading-none font-bold text-[#ee4d2d]">
-                                    ₫{product.price.toLocaleString('vi-VN')}
-                                  </div>
-                                </div>
-                                <div className="mb-[2px] text-[10px] leading-none text-gray-500">
-                                  Đã bán {product.sold > 1000 ? `${(product.sold / 1000).toFixed(1)}k` : product.sold}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleAddToCart(product);
-                                }}
-                                className="text-brand flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 shadow-sm transition-all hover:bg-amber-100 active:scale-95 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
-                              >
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  width="14"
-                                  height="14"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2.5"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                >
-                                  <circle cx="8" cy="21" r="1" />
-                                  <circle cx="19" cy="21" r="1" />
-                                  <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-                                </svg>
-                                <span className="text-xs font-bold">Thêm vào giỏ</span>
-                              </button>
-                            </div>
-                          </div>
-                        </article>
-                      </CarouselItem>
-                    );
-                  })}
-                </CarouselContent>
-                <div className="hidden sm:block">
-                  <CarouselPrevious className="-left-4" />
-                  <CarouselNext className="-right-4" />
-                </div>
-              </Carousel>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Graded Cards Section */}
-      <section className="bg-white py-14 dark:bg-[#0b0e12]" id="graded-cards">
-        <div className="container">
-          <div className="mb-6 flex flex-col items-start justify-between gap-5 md:flex-row md:items-end">
-            <div>
-              <h2 className="m-0 text-2xl font-bold tracking-tight dark:text-white">Thẻ đã kiểm định</h2>
-              <p className="text-muted-foreground mt-1.5 text-sm dark:text-gray-400">
-                Bộ sưu tập thẻ đã qua quy trình thẩm định chuyên nghiệp của CardVault.
-              </p>
-            </div>
-            <Button variant="link" className="text-brand-dark px-0 font-extrabold" onClick={() => navigate('/graded-cards')}>
-              Xem tất cả →
-            </Button>
-          </div>
-
-          <div className="mb-6 flex flex-wrap gap-2">
-            {['Tất cả', 'Pokemon', 'Yu-Gi-Oh!', 'One Piece', 'Sports Cards'].map((cat, idx) => (
-              <button
-                key={cat}
-                className={`rounded-full px-4 py-2 text-sm font-bold transition-colors ${idx === 0 ? 'bg-brand text-white shadow-md' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10'}`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <Carousel
-            plugins={[Autoplay({ delay: 3500, stopOnMouseEnter: true })]}
-            opts={{ align: 'start', loop: true }}
-            className="w-full"
-          >
-            <CarouselContent className="-ml-4">
-              {showcaseCards.map((card: any) => (
-                <CarouselItem key={card.id} className="pl-4 sm:basis-1/2 lg:basis-1/4">
-                  <article
-                    className="border-line flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md dark:border-white/10 dark:bg-[#1f242b]"
-                    onClick={() => navigate(`/verify/${card.certNumber}`)}
-                  >
-                    <div className="relative grid h-[240px] place-items-center overflow-hidden bg-gradient-to-br from-[#171c23] to-[#272d35]">
-                      {card.itemGrade && (
-                        <div className="absolute top-3 right-3 z-10 rounded-lg border border-[#ffd178]/40 bg-[#111827] px-2 py-1 text-[11px] font-black text-[#ffd178]">
-                          {card.itemGrade}
-                        </div>
-                      )}
-                      <div className="flex h-full w-full flex-col overflow-hidden p-4">
-                        {card.frontImage ? (
-                          <img src={card.frontImage} className="h-full w-full object-contain" alt={card.cardName} />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center rounded-xl bg-gray-800 text-xs font-bold text-gray-400">
-                            No Image
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex flex-1 flex-col p-4">
-                      <h3 className="mb-1.5 line-clamp-2 text-sm font-bold dark:text-white">{card.cardName}</h3>
-                      <div className="text-muted-foreground mt-auto flex flex-wrap gap-2 text-xs">
-                        {card.certNumber && <span className="dark:text-gray-400">Cert: #{card.certNumber}</span>}
-                      </div>
-                      <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 dark:border-white/10">
-                        <div className="text-sm font-medium text-gray-500 dark:text-gray-400">Ước tính:</div>
-                        <div className="text-brand-dark text-base font-black">{card.psaEstimate || 'N/A'}</div>
-                      </div>
-                    </div>
-                  </article>
-                </CarouselItem>
-              ))}
-            </CarouselContent>
-            <div className="hidden sm:block">
-              <CarouselPrevious className="-left-4" />
-              <CarouselNext className="-right-4" />
-            </div>
-          </Carousel>
-        </div>
-      </section>
-
-      {/* Trust Section */}
-      <section className="bg-white py-14 dark:bg-[#0f1217]" id="trust">
-        <div className="container">
-          <div className="mb-6 flex flex-col items-start justify-between gap-5 md:flex-row md:items-end">
-            <div>
-              <h2 className="m-0 text-2xl font-bold tracking-tight dark:text-white">Xác thực trước khi sở hữu</h2>
-              <p className="text-muted-foreground mt-1.5 text-sm dark:text-gray-400">
-                Một hồ sơ rõ ràng giúp giá trị sưu tầm được nhìn nhận minh bạch — từ lúc xác thực đến khi chuyển giao.
-              </p>
-            </div>
-            <Button variant="link" className="text-brand-dark px-0 font-extrabold" onClick={() => navigate('/verify')}>
-              Khám phá cách hoạt động →
-            </Button>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                icon: <FileBadge />,
-                title: 'Hồ sơ xác thực',
-                desc: 'Mã chứng nhận liên kết trực tiếp với hồ sơ thẻ, giúp việc tra cứu và đối chiếu trở nên rõ ràng.',
-              },
-              {
-                icon: <QrCode />,
-                title: 'Hình ảnh đối chiếu',
-                desc: 'Hình ảnh mặt trước và mặt sau hỗ trợ người sưu tầm kiểm tra thông tin thẻ trước khi sở hữu.',
-              },
-              {
-                icon: <CheckCircle2 />,
-                title: 'Quy trình thẩm định',
-                desc: 'Thông tin được ghi nhận theo quy trình nhất quán, từ tiếp nhận đến hoàn thiện hồ sơ.',
-              },
-              {
-                icon: <ShieldCheck />,
-                title: 'Tra cứu thuận tiện',
-                desc: 'Kiểm tra thông tin chứng nhận nhanh chóng ngay trên nền tảng CardVault.',
-              },
-            ].map((trust, idx) => (
-              <div
-                key={idx}
-                className="group border-line hover:border-brand/30 rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:scale-[1.02] hover:shadow-lg dark:border-white/10 dark:bg-[#171c22]"
-              >
-                <div className="from-brand-soft text-brand-dark dark:from-brand-dark/30 dark:to-brand-dark/10 dark:text-brand-light mb-4 grid h-14 w-14 place-items-center rounded-xl bg-gradient-to-br to-amber-100 transition-transform group-hover:scale-110">
-                  {trust.icon}
-                </div>
-                <h3 className="mb-1.5 text-sm font-bold dark:text-white">{trust.title}</h3>
-                <p className="text-muted-foreground mb-3 text-xs leading-relaxed dark:text-gray-400">{trust.desc}</p>
-                {idx === 0 && <div className="text-brand text-xs font-semibold">2,000+ thẻ đã xác thực</div>}
-                {idx === 2 && <div className="text-brand text-xs font-semibold">500+ người sưu tầm tin dùng</div>}
+                          {save >= 1 && (
+                            <span className="bg-gold-400 text-vca-950 absolute -top-2 right-2 rounded-full px-1.5 py-px text-[10.5px] font-bold shadow-sm">
+                              −{save.toFixed(0)}%
+                            </span>
+                          )}
+                          <span className="flex items-center gap-1.5 text-[14.5px] font-semibold">
+                            {busyThis && <Loader2 className="h-4 w-4 animate-spin" />}
+                            {busyThis ? 'Đang xé túi…' : `Mở ${t.pulls} lượt`}
+                          </span>
+                          <span className="text-[12px] font-medium text-white/85 tabular-nums">
+                            {formatVnd(t.price)}
+                            {t.pulls > 1 && <span className="text-white/60"> · {formatVnd(perPullPrice(t))}/lượt</span>}
+                          </span>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Button type="button" disabled className="h-[50px] w-full rounded-xl">
+                    Chưa mở bán
+                  </Button>
+                )}
+                {openPaused && (
+                  <p className="text-ruby-700 mt-2 text-[12.5px] font-semibold">VCA đang tạm ngưng mở túi, bạn quay lại sau nhé.</p>
+                )}
+                <p className="mt-2.5 text-[12.5px] text-[#6b7286]">
+                  {pack ? (
+                    walletBalance != null ? (
+                      <>
+                        Trừ từ ví VCA · số dư <b className="text-vca-950 tabular-nums">{formatVnd(walletBalance)}</b>
+                        <span className="mx-1.5 text-[#c2b79c]">·</span>
+                        <Link to="/account/wallet" className="text-vca-700 font-semibold underline-offset-4 hover:underline">
+                          Nạp thêm
+                        </Link>
+                      </>
+                    ) : (
+                      <>
+                        <Link to="/login" className="text-vca-700 font-semibold underline-offset-4 hover:underline">
+                          Đăng nhập
+                        </Link>{' '}
+                        hoặc{' '}
+                        <Link to="/register" className="text-vca-700 font-semibold underline-offset-4 hover:underline">
+                          tạo tài khoản miễn phí
+                        </Link>{' '}
+                        để mở túi.
+                      </>
+                    )
+                  ) : (
+                    'Chưa có túi nào đang mở bán.'
+                  )}
+                </p>
               </div>
-            ))}
+
+              {/* Odds summary */}
+              <div className="relative mt-auto pt-4">
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <h3 className="text-vca-900 text-[11px] font-semibold tracking-[0.14em] uppercase">Lá hiếm nhất & tỷ lệ</h3>
+                  {cards.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setOddsOpen(true)}
+                      className="text-vca-700 text-[12.5px] font-semibold underline-offset-4 hover:underline"
+                    >
+                      Xem đủ {cards.length} lá
+                    </button>
+                  )}
+                </div>
+                <div className="bg-vca-900/10 flex h-1.5 overflow-hidden rounded-full">
+                  {drawable.map((c) => (
+                    <i key={c.id} className="h-full" style={{ width: `${c.ratePct}%`, background: RARITY_META[c.rarity]?.color }} />
+                  ))}
+                </div>
+                <ul className="mt-2 space-y-0.5">
+                  {topOdds.length ? (
+                    topOdds.map((c) => (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          onClick={() => setDetail(c)}
+                          className="hover:text-vca-700 flex w-full items-center gap-2 rounded-md py-0.5 text-left text-[12.5px]"
+                        >
+                          <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: RARITY_META[c.rarity]?.color }} />
+                          <span className="truncate text-[#3a4258]">{c.name}</span>
+                          <span className="ml-auto font-semibold tabular-nums">{formatRate(c.ratePct)}</span>
+                        </button>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="text-[12.5px] text-[#8b8f9c]">Tỷ lệ sẽ hiện khi túi được mở bán.</li>
+                  )}
+                </ul>
+              </div>
+            </div>
+
+            {/* Right column: live feed + card showcase */}
+            <div className="relative flex min-w-0 flex-col gap-4">
+              {recent.length > 0 && <RecentPullsFlip items={recent} />}
+
+              <div className="relative flex flex-1 flex-col overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.035] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-[21px] leading-tight font-medium">Những lá bài đang chờ bạn</h2>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-white/55">
+                      <Hand className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} /> Kéo hoặc vuốt để lướt, chạm vào thẻ để xem chi
+                      tiết
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <AppTooltip content="Lướt ngược lại" side="top">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Lướt về trước"
+                        onClick={() => nudge(-1)}
+                        className="hidden h-9 w-9 rounded-full border border-white/15 text-white hover:bg-white/10 hover:text-white sm:inline-flex"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+                    </AppTooltip>
+                    <AppTooltip content="Lướt tới" side="top">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Lướt tới"
+                        onClick={() => nudge(1)}
+                        className="hidden h-9 w-9 rounded-full border border-white/15 text-white hover:bg-white/10 hover:text-white sm:inline-flex"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+                    </AppTooltip>
+                    {cards.length > 0 && (
+                      <AppTooltip content="Xem danh sách đầy đủ và tỷ lệ từng lá" side="top">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setOddsOpen(true)}
+                          className="text-gold-200 ml-1 h-9 rounded-full border border-white/15 px-3.5 text-[12.5px] font-semibold hover:bg-white/10 hover:text-white"
+                        >
+                          <Eye className="h-4 w-4" strokeWidth={1.75} /> Tỷ lệ
+                        </Button>
+                      </AppTooltip>
+                    )}
+                  </div>
+                </div>
+
+                {cards.length === 0 ? (
+                  <div className="grid flex-1 place-items-center px-8 py-16 text-center text-sm text-white/60">
+                    Danh sách lá bài sẽ xuất hiện khi túi được mở bán.
+                  </div>
+                ) : (
+                  <div className="relative flex flex-1 flex-col justify-center gap-4 pb-4">
+                    <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[#0b1c40] to-transparent" />
+                    <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[#0b1c40] to-transparent" />
+                    <CardRail
+                      label="Dải thẻ hàng trên"
+                      items={rowA.length ? rowA : cards}
+                      getKey={(c) => c.id}
+                      renderItem={(c) => <RailCard c={c} />}
+                      onSelect={setDetail}
+                      handleRef={railA}
+                    />
+                    <CardRail
+                      label="Dải thẻ hàng dưới"
+                      items={rowB.length ? rowB : cards}
+                      getKey={(c) => c.id}
+                      renderItem={(c) => <RailCard c={c} />}
+                      onSelect={setDetail}
+                      direction={-1}
+                      speed={22}
+                      handleRef={railB}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
+
+        <SnowDrift className="absolute inset-x-0 -bottom-px" fill="#f6f4ef" />
       </section>
 
-      {/* Premium CTA Section */}
-      <section className="relative overflow-hidden border-t border-[#fce4c4] bg-gradient-to-br from-[#fff4e0] via-[#ffffff] to-[#fffaf0] py-20 dark:border-[#3a220d] dark:from-[#1b1f24] dark:via-[#2c1808] dark:to-[#120a03]">
-        {/* Glowing Orbs for Light Mode */}
-        <div className="bg-brand/10 dark:bg-brand/20 absolute top-0 left-1/4 h-[300px] w-[300px] -translate-y-1/2 rounded-full blur-[100px]"></div>
-        <div className="absolute right-1/4 bottom-0 h-[400px] w-[400px] translate-y-1/2 rounded-full bg-amber-400/20 blur-[120px] dark:bg-amber-600/10"></div>
-
-        <div className="relative z-10 container flex flex-col items-center justify-center text-center">
-          <span className="border-brand/20 dark:border-brand/30 bg-brand/5 dark:bg-brand/10 text-brand-dark dark:text-brand-light mb-4 inline-block rounded-full border px-4 py-1.5 text-xs font-extrabold tracking-widest">
-            BẮT ĐẦU NGAY HÔM NAY
-          </span>
-          <h2 className="m-0 max-w-2xl text-[32px] leading-tight font-black text-gray-900 md:text-[44px] dark:text-white">
-            Xây dựng bộ sưu tập với sự{' '}
-            <span className="from-brand-dark to-brand bg-gradient-to-r bg-clip-text text-transparent dark:from-[#ffd28a] dark:to-[#ff9f1f]">
-              tự tin tuyệt đối
-            </span>
+      {/* ── HOW IT WORKS ────────────────────────────────────────────────── */}
+      <section className="relative container py-20">
+        {xmas && (
+          <div aria-hidden className="pointer-events-none absolute top-6 right-6 hidden items-end gap-1 xl:flex">
+            <GiftBox className="vca-float h-[46px] w-[46px] [animation-delay:-2s]" box="#c81e2c" ribbon="#e2c483" />
+            <ChristmasTree className="h-[120px] w-[86px]" />
+            <GiftBox className="h-[54px] w-[54px]" box="#17397d" ribbon="#e2c483" />
+          </div>
+        )}
+        <div className="mb-12 max-w-[640px]">
+          <p className="text-gold-600 text-[11px] font-semibold tracking-[0.3em] uppercase">Cách hoạt động</p>
+          <h2 className="font-display text-vca-950 mt-3 text-[32px] leading-[1.15] font-medium sm:text-[38px] dark:text-white">
+            Từ ví VCA đến lá bài trên tay, chỉ ba bước
           </h2>
-          <p className="mt-4 mb-8 max-w-2xl text-base text-gray-600 md:text-lg dark:text-[#aeb5be]">
-            Đăng ký tài khoản để quản lý thẻ, gửi yêu cầu thẩm định và khám phá những giá trị mới cho bộ sưu tập của bạn với quy
-            trình minh bạch nhất.
+          <p className="mt-4 text-[15px] leading-[1.75] text-[#5d6680] dark:text-[#b9c5dd]">
+            Không cần chờ hộp về mới được bóc. Bạn mở túi ngay trên web, thẻ trúng được ghi nhận tức thì, còn thẻ thật được VCA cất
+            giữ cẩn thận cho tới lúc bạn yêu cầu giao.
           </p>
-          <div className="flex w-full flex-col justify-center gap-4 sm:flex-row">
-            <Button
-              size="lg"
-              className="group from-brand relative overflow-hidden rounded-2xl border-0 bg-gradient-to-br to-[#ff9f1f] px-10 py-7 font-black text-white shadow-[0_10px_40px_rgba(242,138,0,0.25)] transition-all hover:scale-105 hover:shadow-[0_15px_60px_rgba(242,138,0,0.4)] dark:shadow-[0_0_40px_rgba(242,138,0,0.3)] dark:hover:shadow-[0_0_60px_rgba(242,138,0,0.5)]"
-              onClick={() => navigate('/grading')}
+        </div>
+        <ol className="bg-vca-900/10 grid gap-px overflow-hidden rounded-[20px] md:grid-cols-3 dark:bg-white/10">
+          {[
+            {
+              n: '01',
+              t: 'Nạp ví VCA',
+              d: 'Chuyển khoản với mã nạp riêng của bạn. Tiền vào ví ngay khi giao dịch được xác nhận, không cần nhắn tin chờ duyệt.',
+              to: '/account/wallet',
+              cta: 'Mở ví VCA',
+            },
+            {
+              n: '02',
+              t: 'Chọn túi và mở',
+              d: 'Xem trước từng lá cùng tỷ lệ, chọn số túi rồi xé. Mỗi lượt mở được lưu kèm tỷ lệ tại đúng thời điểm quay.',
+              to: '/account/mystery-history',
+              cta: 'Xem lịch sử quay',
+            },
+            {
+              n: '03',
+              t: 'Nhận thẻ thật',
+              d: 'Gom những lá bạn muốn cầm trên tay vào một đơn, điền địa chỉ và theo dõi đến khi thẻ tới nơi.',
+              to: '/account/deliveries',
+              cta: 'Đơn giao thẻ',
+            },
+          ].map((s) => (
+            <li
+              key={s.n}
+              className="group hover:bg-ivory dark:bg-vca-900 dark:hover:bg-vca-800 flex flex-col bg-white p-8 transition-colors"
             >
-              <div className="absolute inset-0 translate-y-full bg-white/20 transition-transform duration-300 ease-out group-hover:translate-y-0"></div>
-              <span className="relative z-10 text-lg">Gửi thẻ thẩm định ngay</span>
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              className="rounded-2xl border-gray-200 bg-white px-10 py-7 font-bold text-gray-700 shadow-sm transition-all hover:bg-gray-50 dark:border-white/20 dark:bg-white/5 dark:text-white dark:backdrop-blur-sm dark:hover:bg-white/10 dark:hover:text-white"
-              onClick={() => navigate('/register')}
-            >
-              Tạo tài khoản miễn phí
-            </Button>
+              <span className="font-display text-gold-400 text-[44px] leading-none font-medium">{s.n}</span>
+              <h3 className="text-vca-950 mt-5 text-lg font-semibold dark:text-white">{s.t}</h3>
+              <p className="mt-2 flex-1 text-[14px] leading-[1.7] text-[#5d6680] dark:text-[#b9c5dd]">{s.d}</p>
+              <Link
+                to={s.to}
+                className="text-vca-700 hover:text-vca-900 dark:text-gold-300 dark:hover:text-gold-200 mt-6 inline-flex items-center gap-1.5 text-[13px] font-semibold"
+              >
+                {s.cta} <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* ── PROMISES ────────────────────────────────────────────────────── */}
+      <section className="vca-paper border-vca-900/[0.07] dark:bg-vca-900 border-y dark:border-white/10 dark:bg-none">
+        <div className="container grid gap-10 py-16 lg:grid-cols-[0.8fr_1.2fr]">
+          <div>
+            <p className="text-gold-600 text-[11px] font-semibold tracking-[0.3em] uppercase">{content.trustEyebrow}</p>
+            <h2 className="font-display text-vca-950 mt-3 text-[30px] leading-[1.2] font-medium dark:text-white">
+              {content.trustTitle}
+            </h2>
+            <p className="mt-4 max-w-[380px] text-[14px] leading-[1.75] text-[#5d6680] dark:text-[#b9c5dd]">{content.trustIntro}</p>
+          </div>
+          <dl className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+            {content.trust
+              .map((item, i) => ({ icon: [Eye, ScrollText, ShieldCheck, Truck][i % 4], t: item.title, d: item.body }))
+              .map((x, i) => (
+                <div key={`${i}-${x.t}`} className="flex gap-4">
+                  <span className="border-gold-400/50 text-vca-800 dark:text-gold-300 grid h-10 w-10 shrink-0 place-items-center rounded-full border">
+                    <x.icon className="h-[18px] w-[18px]" strokeWidth={1.6} />
+                  </span>
+                  <div>
+                    <dt className="text-vca-950 font-semibold dark:text-white">{x.t}</dt>
+                    <dd className="mt-1 text-[14px] leading-[1.7] text-[#5d6680] dark:text-[#b9c5dd]">{x.d}</dd>
+                  </div>
+                </div>
+              ))}
+          </dl>
+        </div>
+      </section>
+
+      {/* ── WALLET CTA ──────────────────────────────────────────────────── */}
+      <section className="container py-16">
+        <div className="bg-vca-900 relative overflow-hidden rounded-[24px] px-8 py-10 text-white sm:px-12 dark:ring-1 dark:ring-white/10">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_120%_at_100%_50%,#1f4797_0%,transparent_70%)]" />
+          <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="ring-gold-300/40 grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 ring-1">
+                <Wallet className="text-gold-300 h-5 w-5" strokeWidth={1.6} />
+              </span>
+              <div>
+                <h2 className="font-display text-[26px] leading-tight font-medium">Một ví cho mọi trải nghiệm ở VCA</h2>
+                <p className="mt-1.5 max-w-[520px] text-[14px] leading-relaxed text-[#b9c5dd]">
+                  Nạp qua chuyển khoản ngân hàng, dùng để mở túi, mua phụ kiện và thanh toán phí thẩm định. Số dư và lịch sử luôn
+                  hiển thị rõ ràng.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-6">
+              {xmas && (
+                <div aria-hidden className="hidden items-end gap-1 lg:flex">
+                  <CandyCane className="h-[64px] w-[30px] -rotate-12" />
+                  <GiftBox className="h-[54px] w-[54px]" box="#c81e2c" ribbon="#e2c483" />
+                </div>
+              )}
+              <Button asChild className="text-vca-900 hover:bg-gold-100 h-12 rounded-xl bg-white px-6 text-[14px] font-semibold">
+                <Link to="/account/wallet">
+                  Nạp ví ngay <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
           </div>
         </div>
       </section>
-    </>
+
+      {/* ── DIALOGS ─────────────────────────────────────────────────────── */}
+      <CardDetailDialog
+        card={detail}
+        pack={pack}
+        open={Boolean(detail)}
+        onOpenChange={(v) => !v && setDetail(null)}
+        onOpenPack={() => tiers[0] && handleOpen(tiers[0])}
+        onShowOdds={() => {
+          setDetail(null);
+          setOddsOpen(true);
+        }}
+        opening={opening != null}
+      />
+      <OddsDialog
+        pack={pack}
+        open={oddsOpen}
+        onOpenChange={setOddsOpen}
+        onSelectCard={(c) => {
+          setOddsOpen(false);
+          setDetail(c);
+        }}
+        onOpenPack={() => tiers[0] && handleOpen(tiers[0])}
+        opening={opening != null}
+      />
+
+      <PackSpinner
+        results={spinning}
+        pool={spinPool}
+        onDone={() => {
+          setResults(spinning);
+          setSpinning(null);
+        }}
+      />
+
+      <Dialog open={Boolean(results)} onOpenChange={(v) => !v && setResults(null)}>
+        <DialogContent className="border-gold-300/40 bg-ivory text-vca-950 max-h-[90vh] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-[26px] font-semibold">
+              {results && results.length > 1 ? `Bạn vừa nhận ${results.length} lá bài` : 'Lá bài của bạn đây'}
+            </DialogTitle>
+            <DialogDescription className="text-[#6b7286]">
+              Đã lưu vào bộ sưu tập. Muốn cầm thẻ thật, bạn tạo đơn giao bất cứ lúc nào.
+            </DialogDescription>
+          </DialogHeader>
+          {best && (
+            <div className="bg-vca-950 grid grid-cols-1 items-center gap-6 rounded-2xl p-5 text-white sm:grid-cols-[176px_1fr]">
+              <FoilFrame className="vca-reveal mx-auto w-[176px] p-[6px] shadow-[0_0_40px_rgba(226,196,131,0.35)]">
+                <CardArt name={best.name} rarity={best.rarity} imageUrl={best.imageUrl} className="h-[230px]" eager />
+              </FoilFrame>
+              <div>
+                <p
+                  className="text-[11px] font-semibold tracking-[0.22em] uppercase"
+                  style={{ color: RARITY_META[best.rarity]?.color }}
+                >
+                  {RARITY_META[best.rarity]?.label ?? best.rarity} · tỷ lệ {formatBps(best.rateBps)}
+                </p>
+                <h3 className="font-display mt-2 text-[28px] leading-tight font-semibold">{best.name}</h3>
+                <p className="mt-2 text-[13px] leading-relaxed text-[#b9c5dd]">
+                  {results && results.length > 1 ? 'Lá hiếm nhất trong lượt mở này.' : 'Đã nằm trong bộ sưu tập của bạn.'}
+                </p>
+              </div>
+            </div>
+          )}
+          {results && results.length > 1 && (
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+              {results.map((r, i) => (
+                <div key={r.pullId} className="vca-reveal" style={{ animationDelay: `${i * 70}ms` }}>
+                  <CardArt name={r.name} rarity={r.rarity} imageUrl={r.imageUrl} className="aspect-[5/7]" eager />
+                  <div className="mt-1.5 truncate text-[11px] font-semibold">{r.name}</div>
+                  <div className="text-[10px]" style={{ color: RARITY_META[r.rarity]?.color }}>
+                    {RARITY_META[r.rarity]?.label}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button asChild variant="outline" className="border-vca-900/20 rounded-xl">
+              <Link to="/account/collection">Xem bộ sưu tập</Link>
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setResults(null)}
+              className="bg-ruby-600 hover:bg-ruby-700 rounded-xl font-semibold text-white"
+            >
+              Mở tiếp
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

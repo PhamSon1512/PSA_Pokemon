@@ -6,6 +6,13 @@ import { TooltipProvider } from '~/components/ui/tooltip';
 import { useNProgress } from '~/hooks/use-nprogress';
 import appCss from './app.css?url';
 
+export const meta: Route.MetaFunction = () => [
+  { title: 'VCA TCG — Mystery Card Club · Thẻ Pokémon TCG' },
+  { name: 'description', content: 'Nền tảng xác thực, thẩm định và giao dịch thẻ sưu tầm tại Việt Nam.' },
+  { property: 'og:site_name', content: 'VCA TCG' },
+  { property: 'og:locale', content: 'vi_VN' },
+];
+
 export const links: Route.LinksFunction = () => [
   { rel: 'stylesheet', href: appCss },
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
@@ -16,25 +23,15 @@ export const links: Route.LinksFunction = () => [
   },
   {
     rel: 'stylesheet',
-    href: 'https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap',
+    href: 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&family=Noto+Serif+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap',
   },
-  {
-    rel: 'icon',
-    href: '/logo.svg',
-    type: 'image/svg+xml',
-    media: '(prefers-color-scheme: light)',
-  },
-  {
-    rel: 'icon',
-    href: '/logo-white.svg',
-    type: 'image/svg+xml',
-    media: '(prefers-color-scheme: dark)',
-  },
+  { rel: 'icon', href: '/favicon-vca.png', type: 'image/png', sizes: '192x192' },
+  { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="vi" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -51,9 +51,9 @@ export function CurrencyInput({
         onChange={handleChange}
         placeholder={placeholder as string}
         className={cn(
-          'border-input placeholder:text-muted-foreground dark:bg-input/30 flex h-9 w-full rounded-md border bg-transparent px-3 pr-12 text-right text-base shadow-xs transition-colors outline-none selection:bg-amber-500 selection:text-white md:text-sm',
-          'hover:border-amber-500 hover:bg-amber-500/5 dark:hover:bg-amber-500/10',
-          'focus:border-amber-500 focus-visible:border-amber-500 focus-visible:ring-[3px] focus-visible:ring-amber-500/20',
+          'border-input placeholder:text-muted-foreground dark:bg-input/30 selection:bg-vca-500 flex h-9 w-full rounded-md border bg-transparent px-3 pr-12 text-right text-base shadow-xs transition-colors outline-none selection:text-white md:text-sm',
+          'hover:border-vca-500 hover:bg-vca-500/5 dark:hover:bg-vca-500/10',
+          'focus:border-vca-500 focus-visible:border-vca-500 focus-visible:ring-vca-500/20 focus-visible:ring-[3px]',
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
           className,
         )}

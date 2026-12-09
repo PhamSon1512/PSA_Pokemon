@@ -24,7 +24,7 @@ export type DiscoveredRoute = {
  * Route prefixes that are intentionally public / unauthenticated.
  * These are excluded from RBAC permission generation.
  */
-const EXCLUDED_PREFIXES = ['/api/auth/'];
+const EXCLUDED_PREFIXES = ['/api/auth/', '/api/public/'];
 
 /**
  * Convert OpenAPI brace-style path params → Casbin keyMatch2 colon-style.

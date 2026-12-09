@@ -40,8 +40,8 @@ export function NumberStepper({
     <div
       className={cn(
         'flex h-9 items-center overflow-hidden rounded-lg border border-gray-200 bg-white transition-colors dark:border-white/10 dark:bg-white/5',
-        'hover:border-amber-500 hover:bg-amber-500/5 dark:hover:bg-amber-500/10',
-        'focus-within:border-amber-500 focus-within:ring-[3px] focus-within:ring-amber-500/20',
+        'hover:border-vca-500 hover:bg-vca-500/5 dark:hover:bg-vca-500/10',
+        'focus-within:border-vca-500 focus-within:ring-vca-500/20 focus-within:ring-[3px]',
         disabled && 'pointer-events-none opacity-50',
         className,
       )}
@@ -51,7 +51,7 @@ export function NumberStepper({
         type="button"
         onClick={decrement}
         disabled={disabled || value <= min}
-        className="flex h-full w-9 shrink-0 items-center justify-center border-r border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-amber-600 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
+        className="hover:text-vca-600 flex h-full w-9 shrink-0 items-center justify-center border-r border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
       >
         <Minus className="h-3.5 w-3.5" />
       </button>
@@ -70,7 +70,7 @@ export function NumberStepper({
         type="button"
         onClick={increment}
         disabled={disabled || value >= max}
-        className="flex h-full w-9 shrink-0 items-center justify-center border-l border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-amber-600 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
+        className="hover:text-vca-600 flex h-full w-9 shrink-0 items-center justify-center border-l border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
       >
         <Plus className="h-3.5 w-3.5" />
       </button>

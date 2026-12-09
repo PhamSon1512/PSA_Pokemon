@@ -2,6 +2,7 @@ import type { Route } from './+types/$slug';
 import { Link } from 'react-router';
 import { getDb } from '~/.server/db';
 import { getPostBySlug } from '~/.server/services/post.service';
+import { sanitizeHtml } from '~/lib/sanitize';
 
 export async function loader({ context, params }: Route.LoaderArgs) {
   const db = getDb(context);
@@ -54,11 +55,10 @@ export default function BlogPostPage({ loaderData }: Route.ComponentProps) {
             </div>
           )}
 
-          <div className="prose prose-lg dark:prose-invert max-w-none">
-            {/* Very simple markdown support for now using plain text or dangerouslySetInnerHTML if it was HTML. 
-                Since instructions say "Markdown", we should ideally use a markdown parser, but for now we just render it. */}
-            <div style={{ whiteSpace: 'pre-wrap' }}>{post.content}</div>
-          </div>
+          <div
+            className="prose prose-lg dark:prose-invert max-w-none"
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }}
+          />
         </article>
       </div>
     </div>

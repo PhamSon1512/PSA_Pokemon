@@ -1,155 +1,96 @@
 import type { Route } from './+types/$id.edit';
-import { useNavigate } from 'react-router';
-import { useForm } from '@mantine/form';
-import { eq } from 'drizzle-orm';
-import { ArrowLeft, Save } from 'lucide-react';
-import { toast } from 'sonner';
-import xior from 'xior';
+import type { PostDraft } from '~/components/admin/blog/post-form';
+import type { PostActionResult } from '~/components/admin/blog/PostEditor';
+import { data, isRouteErrorResponse, Link, useRouteError } from 'react-router';
 import { getDb } from '~/.server/db';
-import { requireAuthSession } from '~/.server/guard';
+import { requireAdminSession } from '~/.server/guard';
+import { recordAuditLog } from '~/.server/services/audit-log.service';
+import { adminUpdatePost, deletePost, getPostById } from '~/.server/services/post.service';
+import { parsePostDraft, postStatusLabel } from '~/components/admin/blog/post-form';
+import { PostEditor } from '~/components/admin/blog/PostEditor';
 import { Button } from '~/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
-import { Input } from '~/components/ui/input';
-import { Label } from '~/components/ui/label';
-import { posts } from '~/models/post';
 
 export async function loader({ request, context, params }: Route.LoaderArgs) {
-  await requireAuthSession(request, context);
-  const db = getDb(context);
-  const [post] = await db.select().from(posts).where(eq(posts.id, params.id)).limit(1);
-  if (!post) throw new Response('Not Found', { status: 404 });
-  return { post };
+  await requireAdminSession(request, context);
+  const post = await getPostById(getDb(context), params.id);
+  if (!post) throw new Response('Không tìm thấy bài viết', { status: 404, statusText: 'Không tìm thấy bài viết' });
+  const draft: PostDraft = {
+    title: post.title ?? '',
+    slug: post.slug ?? '',
+    excerpt: post.excerpt ?? '',
+    content: post.content ?? '',
+    coverImage: post.coverImage ?? null,
+    category: post.category ?? 'NEWS',
+    status: post.status,
+    seoTitle: post.seoTitle ?? '',
+    seoDescription: post.seoDescription ?? '',
+  };
+  return { id: post.id, draft };
 }
 
+export async function action({ request, context, params }: Route.ActionArgs) {
+  const { user } = await requireAdminSession(request, context);
+  const db = getDb(context);
+  const form = await request.formData();
+  const intent = String(form.get('intent') ?? 'save');
+  const audit = (action: string, summary: string) =>
+    recordAuditLog(db as any, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action,
+      resource: 'posts',
+      resourceId: params.id,
+      summary,
+      ip: request.headers.get('cf-connecting-ip'),
+    });
+
+  if (intent === 'delete') {
+    const post = await getPostById(db, params.id);
+    if (!post) return data<PostActionResult>({ ok: false, message: 'Bài viết không còn tồn tại' }, { status: 404 });
+    await deletePost(db, params.id);
+    await audit('POST_DELETED', `Xoá bài viết “${post.title}”`);
+    return data<PostActionResult>({ ok: true, deleted: true });
+  }
+
+  let draft;
+  try {
+    draft = parsePostDraft(JSON.parse(String(form.get('payload') ?? '')));
+  } catch {
+    return data<PostActionResult>({ ok: false, message: 'Dữ liệu gửi lên không hợp lệ' }, { status: 400 });
+  }
+  const res = await adminUpdatePost(db, params.id, draft);
+  if (!res.ok)
+    return data<PostActionResult>(
+      { ok: false, errors: res.errors, message: res.errors.form || 'Vui lòng sửa các ô báo lỗi' },
+      { status: 400 },
+    );
+  await audit('POST_UPDATED', `Sửa bài viết “${draft.title}” (${postStatusLabel(draft.status)})`);
+  return data<PostActionResult>({ ok: true, id: params.id, message: 'Đã lưu thay đổi' });
+}
+
+export const meta: Route.MetaFunction = () => [{ title: 'Sửa bài viết — VCA TCG Admin' }];
+
 export default function AdminEditBlogPost({ loaderData }: Route.ComponentProps) {
-  const { post } = loaderData;
-  const navigate = useNavigate();
+  const { id, draft } = loaderData;
+  return <PostEditor key={id} mode="edit" initial={draft} postId={id} />;
+}
 
-  const form = useForm({
-    initialValues: {
-      title: post.title || '',
-      slug: post.slug || '',
-      excerpt: post.excerpt || '',
-      content: post.content || '',
-      coverImage: post.coverImage || '',
-      category: post.category || '',
-      status: post.status || 'DRAFT',
-      seoTitle: post.seoTitle || '',
-      seoDescription: post.seoDescription || '',
-    },
-    validate: {
-      title: (v) => (!v ? 'Vui lòng nhập tiêu đề' : null),
-      slug: (v) => (!v ? 'Vui lòng nhập slug' : null),
-    },
-  });
-
-  const handleSubmit = form.onSubmit(async (values) => {
-    try {
-      const client = xior.create({ baseURL: '/api' });
-      await client.put(`/admin/posts/${post.id}`, values);
-      toast.success('Cập nhật bài viết thành công');
-      navigate('/admin/blog');
-    } catch (error) {
-      toast.error('Lỗi khi cập nhật bài viết');
-    }
-  });
-
+export function ErrorBoundary() {
+  const error = useRouteError();
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" onClick={() => navigate('/admin/blog')}>
-          <ArrowLeft className="h-4 w-4" />
+    <div className="mx-auto max-w-md rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-[13px] text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">
+      <p className="font-semibold">Không mở được bài viết.</p>
+      <p className="mt-1 opacity-80">
+        {isRouteErrorResponse(error) ? error.statusText || String(error.data) : 'Vui lòng thử lại sau ít phút.'}
+      </p>
+      <div className="mt-4 flex justify-center gap-2">
+        <Button type="button" variant="outline" className="cursor-pointer rounded-xl" onClick={() => window.location.reload()}>
+          Tải lại
         </Button>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Sửa bài viết</h1>
-          <p className="text-muted-foreground text-sm">Cập nhật thông tin bài viết.</p>
-        </div>
+        <Button asChild className="rounded-xl">
+          <Link to="/admin/blog">Về danh sách</Link>
+        </Button>
       </div>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Thông tin bài viết</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-2">
-              <Label htmlFor="title">Tiêu đề *</Label>
-              <Input id="title" placeholder="Nhập tiêu đề" {...form.getInputProps('title')} />
-              {form.errors.title && <p className="text-xs text-red-500">{form.errors.title}</p>}
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="slug">Đường dẫn (slug) *</Label>
-              <Input id="slug" placeholder="vd: danh-gia-the-pokemon" {...form.getInputProps('slug')} />
-              {form.errors.slug && <p className="text-xs text-red-500">{form.errors.slug}</p>}
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="excerpt">Mô tả ngắn</Label>
-              <Input id="excerpt" placeholder="Đoạn mô tả ngắn gọn" {...form.getInputProps('excerpt')} />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="coverImage">Ảnh bìa (URL)</Label>
-              <Input id="coverImage" placeholder="https://..." {...form.getInputProps('coverImage')} />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="category">Danh mục</Label>
-              <Input id="category" placeholder="vd: Tin tức, Hướng dẫn..." {...form.getInputProps('category')} />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="content">Nội dung (Markdown)</Label>
-              <textarea
-                id="content"
-                rows={12}
-                className="flex w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
-                placeholder="Nhập nội dung bài viết..."
-                {...form.getInputProps('content')}
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="status">Trạng thái</Label>
-              <select
-                id="status"
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-slate-800 dark:bg-slate-950 dark:focus-visible:ring-slate-300"
-                {...form.getInputProps('status')}
-              >
-                <option value="DRAFT">Bản nháp</option>
-                <option value="PUBLISHED">Xuất bản</option>
-                <option value="ARCHIVED">Lưu trữ</option>
-              </select>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Cấu hình SEO</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-2">
-              <Label htmlFor="seoTitle">SEO Title</Label>
-              <Input id="seoTitle" placeholder="Tiêu đề SEO" {...form.getInputProps('seoTitle')} />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="seoDescription">SEO Description</Label>
-              <Input id="seoDescription" placeholder="Mô tả SEO" {...form.getInputProps('seoDescription')} />
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex justify-end gap-4">
-          <Button type="button" variant="outline" onClick={() => navigate('/admin/blog')}>
-            Hủy
-          </Button>
-          <Button type="submit" className="bg-brand hover:bg-brand-dark">
-            <Save className="mr-2 h-4 w-4" /> Cập nhật
-          </Button>
-        </div>
-      </form>
     </div>
   );
 }

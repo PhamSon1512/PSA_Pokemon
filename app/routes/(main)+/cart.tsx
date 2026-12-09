@@ -2,9 +2,15 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, ShoppingBag, Trash2 } from 'lucide-react';
 import { useSnapshot } from 'valtio';
+import { requireFeature } from '~/.server/features';
 import { InvoiceModal } from '~/components/store/InvoiceModal';
 import { Button } from '~/components/ui/button';
 import { clearCart, removeFromCart, store, updateCartQuantity } from '~/lib/store';
+
+export async function loader({ context }: { context: import('react-router').AppLoadContext }) {
+  await requireFeature(context, 'shop');
+  return null;
+}
 
 export default function CartPage() {
   const snap = useSnapshot(store);
@@ -20,7 +26,7 @@ export default function CartPage() {
           <ShoppingBag className="h-10 w-10" />
         </div>
         <h2 className="mb-2 text-2xl font-bold">Giỏ hàng trống</h2>
-        <p className="text-muted-foreground mb-8">Bạn chưa có sản phẩm nào trong giỏ hàng.</p>
+        <p className="text-muted-foreground mb-8">Ghé cửa hàng để chọn sleeve, toploader hay hộp đựng ưng ý nhé.</p>
         <Button size="lg" className="rounded-xl font-bold" onClick={() => navigate('/products')}>
           Khám phá thị trường
         </Button>
@@ -119,3 +125,5 @@ export default function CartPage() {
     </div>
   );
 }
+
+export const meta = () => [{ title: 'Giỏ hàng — VCA TCG' }];

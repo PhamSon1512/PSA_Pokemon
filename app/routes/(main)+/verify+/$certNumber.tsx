@@ -59,7 +59,7 @@ export default function CardVerificationPage({ loaderData }: Route.ComponentProp
         {/* Top Section */}
         <div className="mb-8 text-center">
           <p className="mb-3 text-sm font-semibold text-gray-600 dark:text-gray-400">
-            Theo cơ sở dữ liệu CardVault, mã chứng nhận được xác định như sau:
+            Theo cơ sở dữ liệu VCA TCG, mã chứng nhận được xác định như sau:
           </p>
           <div className="border-brand-dark dark:border-brand-dark/50 mb-6 inline-block border-2 bg-white px-8 py-3 shadow-sm dark:bg-[#1f242b]">
             <span className="text-brand-dark dark:text-brand-light text-4xl font-black tracking-tight md:text-5xl">
@@ -120,9 +120,7 @@ export default function CardVerificationPage({ loaderData }: Route.ComponentProp
 
         {/* Item Information List */}
         <div className="mx-auto mb-16 max-w-4xl">
-          <h2 className="mb-4 border-b pb-2 text-xl font-bold dark:border-white/10 dark:text-white">
-            Thông tin thẻ (Item Information)
-          </h2>
+          <h2 className="mb-4 border-b pb-2 text-xl font-bold dark:border-white/10 dark:text-white">Thông tin thẻ</h2>
           <div className="divide-y divide-gray-100 dark:divide-white/10">
             {[
               { label: 'Mã chứng nhận', value: card.certNumber },
@@ -191,3 +189,7 @@ export default function CardVerificationPage({ loaderData }: Route.ComponentProp
     </div>
   );
 }
+
+export const meta = ({ data }: Route.MetaArgs) => [
+  { title: data?.card ? `Chứng nhận #${data.card.certNumber} — VCA TCG` : 'Tra cứu chứng nhận — VCA TCG' },
+];

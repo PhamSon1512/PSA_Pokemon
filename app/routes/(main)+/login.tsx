@@ -4,9 +4,11 @@ import { Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSnapshot } from 'valtio';
 import xior from 'xior';
+import { AuthShell } from '~/components/auth/AuthShell';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
+import { isAdminRole } from '~/lib/roles';
 import { login, logout, restoreFromStorage, store } from '~/lib/store';
 
 export default function LoginPage() {
@@ -15,6 +17,19 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  const validate = (v: { email: string; password: string }) => {
+    const next: { email?: string; password?: string } = {};
+    const id = v.email.trim();
+    if (!id) next.email = 'Vui lòng nhập email hoặc số điện thoại';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(id) && !/^0\d{9,10}$/.test(id))
+      next.email = 'Email hoặc số điện thoại chưa đúng định dạng';
+    if (!v.password) next.password = 'Vui lòng nhập mật khẩu';
+    else if (v.password.length > 128) next.password = 'Mật khẩu tối đa 128 ký tự';
+    return next;
+  };
 
   // Handle redirects and stale state safely after render
   useEffect(() => {
@@ -22,8 +37,8 @@ export default function LoginPage() {
     if (snap.user) {
       const hasToken = typeof document !== 'undefined' && document.cookie.includes('token=');
       if (hasToken) {
-        const role = (snap.user.role as string)?.toLowerCase();
-        if (role === 'admin') {
+        const role = snap.user.role;
+        if (isAdminRole(role)) {
           navigate('/admin', { replace: true });
         } else {
           navigate('/', { replace: true });
@@ -42,10 +57,13 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) {
-      toast.error('Vui lòng nhập đầy đủ email và mật khẩu');
+    const found = validate({ email, password });
+    setErrors(found);
+    if (found.email || found.password) {
+      document.getElementById(found.email ? 'email' : 'password')?.focus();
       return;
     }
+    setSubmitting(true);
 
     try {
       const res = await xior.post('/api/auth/login', { email, password });
@@ -54,87 +72,134 @@ export default function LoginPage() {
 
       const user = res.data?.user || res.data;
 
-      const isUserAdmin = (user.role as string)?.toLowerCase() === 'admin';
+      const isUserAdmin = isAdminRole(user.role);
 
       // Update global state & localStorage synchronously
       login({
         id: user.id,
         name: user.name,
         email: user.email,
-        role: isUserAdmin ? 'ADMIN' : 'CUSTOMER',
-        avatar: user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.id}&backgroundColor=e5e7eb`,
+        role: user.role,
+        avatar: user.avatar || '',
       });
 
       const target = isUserAdmin ? '/admin' : '/';
       navigate(target, { replace: true });
     } catch (err: any) {
+      const data = err?.response?.data;
       const msg =
-        err?.response?.data?.error?.message || err?.response?.data?.message || 'Email/Số điện thoại hoặc mật khẩu không chính xác.';
-      toast.error(msg);
+        data?.error?.message ||
+        (typeof data?.error === 'string' ? data.error : null) ||
+        data?.message ||
+        'Email/số điện thoại hoặc mật khẩu không đúng';
+      toast.error(err?.response?.status === 429 ? 'Bạn thử quá nhiều lần, vui lòng đợi một chút rồi thử lại' : msg);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="bg-bg-color flex min-h-screen items-center justify-center p-4">
-      <div className="border-line w-full max-w-[420px] rounded-3xl border bg-white p-8 shadow-sm">
-        <div className="mb-8 text-center">
-          <div className="from-brand mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br to-[#f9b24a] text-xl font-black text-white shadow-lg">
-            ◈
-          </div>
-          <h1 className="text-2xl font-bold">Đăng nhập</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Truy cập vào nền tảng CardVault</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email / Số điện thoại</Label>
-            <Input
-              id="email"
-              type="text"
-              placeholder="customer@cardvault.vn"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="h-11 rounded-xl"
-            />
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password">Mật khẩu</Label>
-              <Link to="#" className="text-brand text-xs font-semibold hover:underline">
-                Quên mật khẩu?
-              </Link>
-            </div>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="h-11 rounded-xl pr-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer"
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </div>
-
-          <Button type="submit" className="bg-brand hover:bg-brand-dark h-11 w-full rounded-xl font-bold text-white shadow-md">
-            Đăng nhập
-          </Button>
-        </form>
-
-        <div className="text-muted-foreground mt-6 text-center text-sm">
-          Chưa có tài khoản?{' '}
-          <Link to="/register" className="text-brand font-bold hover:underline">
-            Đăng ký ngay
+    <AuthShell
+      title="Chào mừng bạn trở lại"
+      subtitle="Đăng nhập để mở túi, xem bộ sưu tập và theo dõi đơn giao thẻ."
+      footer={
+        <>
+          Lần đầu đến với VCA?{' '}
+          <Link to="/register" className="text-vca-700 dark:text-gold-300 font-semibold hover:underline">
+            Tạo tài khoản miễn phí
           </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="email">
+            Email hoặc số điện thoại{' '}
+            <span className="text-ruby-500" aria-hidden>
+              *
+            </span>
+          </Label>
+          <Input
+            id="email"
+            type="text"
+            autoComplete="username"
+            placeholder="ban@email.com"
+            value={email}
+            maxLength={254}
+            required
+            aria-required
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? 'email-error' : undefined}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.email) setErrors((x) => ({ ...x, email: undefined }));
+            }}
+            onBlur={() => email && setErrors((x) => ({ ...x, email: validate({ email, password: 'x' }).email }))}
+            className="h-11 rounded-xl"
+          />
+          {errors.email && (
+            <p id="email-error" role="alert" className="text-ruby-600 dark:text-ruby-300 text-[12.5px]">
+              {errors.email}
+            </p>
+          )}
         </div>
-      </div>
-    </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">
+              Mật khẩu{' '}
+              <span className="text-ruby-500" aria-hidden>
+                *
+              </span>
+            </Label>
+            <span className="text-xs text-[#7a8196]">Quên mật khẩu? Liên hệ VCA qua Zalo</span>
+          </div>
+          <div className="relative">
+            <Input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="Nhập mật khẩu"
+              value={password}
+              maxLength={128}
+              required
+              aria-required
+              aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? 'password-error' : undefined}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errors.password) setErrors((x) => ({ ...x, password: undefined }));
+              }}
+              className="h-11 rounded-xl pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer"
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+          {errors.password && (
+            <p id="password-error" role="alert" className="text-ruby-600 dark:text-ruby-300 text-[12.5px]">
+              {errors.password}
+            </p>
+          )}
+        </div>
+
+        <Button
+          type="submit"
+          disabled={submitting}
+          className="bg-vca-900 hover:bg-vca-800 h-11 w-full rounded-xl font-semibold text-white shadow-md"
+        >
+          {submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
+        </Button>
+        <p className="text-[12px] text-[#7a8196]">
+          <span className="text-ruby-500">*</span> Thông tin bắt buộc
+        </p>
+      </form>
+    </AuthShell>
   );
 }
+
+export const meta = () => [{ title: 'Đăng nhập — VCA TCG' }];

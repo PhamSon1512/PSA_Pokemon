@@ -2,19 +2,22 @@ import type { Route } from './+types/_index';
 import { useMemo, useState } from 'react';
 import { useRevalidator } from 'react-router';
 import { useForm } from '@mantine/form';
-import { ChevronLeft, ChevronRight, Edit, FolderOpen, Hash, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Edit, FolderOpen, Hash, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import xior from 'xior';
 import { getDb } from '~/.server/db';
-import { requireAuthSession } from '~/.server/guard';
+import { requireAdminSession } from '~/.server/guard';
 import { listCategoriesWithCount } from '~/.server/services/category.service';
+import { RowActions } from '~/components/admin/kit';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent } from '~/components/ui/card';
+import { ConfirmDialog } from '~/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
+import { StatusBadge } from '~/components/ui/status-badge';
 import { Textarea } from '~/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip';
 
@@ -35,7 +38,7 @@ function generateSlug(text: string, maxLen = 80): string {
 
 /* ─────────────────────── Loader ─────────────────────── */
 export async function loader({ request, context }: Route.LoaderArgs) {
-  await requireAuthSession(request, context);
+  await requireAdminSession(request, context);
   const db = getDb(context);
   const categories = await listCategoriesWithCount(db);
   return { categories };
@@ -65,14 +68,29 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
   const { categories } = loaderData as { categories: CategoryRow[] };
   const { revalidate } = useRevalidator();
 
+  /* ── Filter & Search ── */
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'INACTIVE'>('all');
+
+  const filteredCategories = useMemo(() => {
+    return categories.filter((cat) => {
+      const matchSearch =
+        !searchQuery.trim() ||
+        cat.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        cat.slug.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchStatus = statusFilter === 'all' || cat.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [categories, searchQuery, statusFilter]);
+
   /* ── Pagination ── */
   const [currentPage, setCurrentPage] = useState(1);
-  const totalPages = Math.ceil(categories.length / PAGE_SIZE);
+  const totalPages = Math.ceil(filteredCategories.length / PAGE_SIZE) || 1;
 
   const pagedCategories = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
-    return categories.slice(start, start + PAGE_SIZE);
-  }, [categories, currentPage]);
+    return filteredCategories.slice(start, start + PAGE_SIZE);
+  }, [filteredCategories, currentPage]);
 
   /* ── Create dialog ── */
   const [createOpen, setCreateOpen] = useState(false);
@@ -140,12 +158,12 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
     setIsSubmitting(true);
     try {
       const client = xior.create({ baseURL: '/api' });
-      await client.put(`/admin/categories/${editTarget.id}`, values);
+      await client.patch(`/admin/categories/${editTarget.id}`, values);
       toast.success('Đã cập nhật danh mục!');
       setEditOpen(false);
       revalidate();
-    } catch {
-      toast.error('Có lỗi xảy ra khi cập nhật danh mục');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Có lỗi xảy ra khi cập nhật danh mục');
     } finally {
       setIsSubmitting(false);
     }
@@ -158,6 +176,11 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    if (deleteTarget.productCount > 0) {
+      toast.error(`Không thể xóa danh mục "${deleteTarget.name}" vì đang có ${deleteTarget.productCount} sản phẩm đang sử dụng`);
+      setDeleteOpen(false);
+      return;
+    }
     setIsDeleting(true);
     try {
       const client = xior.create({ baseURL: '/api' });
@@ -165,8 +188,9 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
       toast.success('Đã xóa danh mục!');
       setDeleteOpen(false);
       revalidate();
-    } catch {
-      toast.error('Lỗi khi xóa danh mục');
+    } catch (err: any) {
+      const msg = err?.response?.data?.error || err?.message || 'Lỗi khi xóa danh mục';
+      toast.error(msg);
     } finally {
       setIsDeleting(false);
     }
@@ -181,7 +205,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl dark:text-white">Quản lý Danh mục</h1>
-              <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-400">
+              <span className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-900 dark:bg-vca-950 dark:text-vca-400 rounded-md border px-2 py-0.5 text-xs font-semibold">
                 {categories.length} danh mục
               </span>
             </div>
@@ -195,7 +219,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                   variant="ghost"
                   size="icon"
                   onClick={() => revalidate()}
-                  className="h-9 w-9 cursor-pointer rounded-lg border border-gray-200 bg-white text-gray-700 transition-colors hover:border-amber-500 hover:bg-amber-50 hover:text-amber-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-amber-500/10 dark:hover:text-amber-400"
+                  className="hover:border-vca-500 hover:bg-vca-50 hover:text-vca-600 dark:hover:bg-vca-500/10 dark:hover:text-vca-400 h-9 w-9 cursor-pointer rounded-lg border border-gray-200 bg-white text-gray-700 transition-colors dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
                 >
                   <RefreshCw className="h-4 w-4" />
                 </Button>
@@ -210,7 +234,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                 createForm.reset();
                 setCreateOpen(true);
               }}
-              className="h-9 cursor-pointer gap-2 rounded-lg bg-amber-500 px-4 text-xs font-semibold text-white shadow-xs hover:bg-amber-600"
+              className="bg-vca-500 hover:bg-vca-600 h-9 cursor-pointer gap-2 rounded-lg px-4 text-xs font-semibold text-white shadow-xs"
             >
               <Plus className="h-4 w-4" /> Thêm danh mục
             </Button>
@@ -241,6 +265,46 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
           </Card>
         </div>
 
+        {/* Filters */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 items-center gap-2">
+            <div className="relative max-w-sm flex-1">
+              <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+              <Input
+                placeholder="Tìm danh mục theo tên hoặc slug..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-9 pl-9 text-xs"
+              />
+            </div>
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => {
+                setStatusFilter(v as any);
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-[150px] text-xs">
+                <SelectValue placeholder="Trạng thái" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">
+                  Tất cả trạng thái
+                </SelectItem>
+                <SelectItem value="ACTIVE" className="text-xs">
+                  Đang hoạt động
+                </SelectItem>
+                <SelectItem value="INACTIVE" className="text-xs">
+                  Đang ẩn
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
         {/* Table */}
         <Card className="overflow-hidden rounded-xl border-0 shadow-sm dark:bg-[#161b22]">
           <CardContent className="p-0">
@@ -254,19 +318,23 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                     <th className="px-4 py-3 text-center">Trạng thái</th>
                     <th className="px-4 py-3">Mô tả</th>
                     <th className="px-4 py-3 text-center">Sản phẩm</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
+                    <th className="w-14 px-4 py-3" aria-label="Thao tác" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white dark:divide-white/5 dark:bg-transparent">
                   {pagedCategories.map((cat, index) => (
-                    <tr key={cat.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5">
+                    <tr
+                      key={cat.id}
+                      onClick={() => openEdit(cat)}
+                      className="group cursor-pointer transition-colors hover:bg-gray-50/80 dark:hover:bg-white/5"
+                    >
                       <td className="text-muted-foreground px-4 py-3 text-center font-mono font-medium">
                         {(currentPage - 1) * PAGE_SIZE + index + 1}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-500/10">
-                            <FolderOpen className="h-4 w-4 text-amber-500" />
+                          <div className="bg-vca-50 dark:bg-vca-500/10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                            <FolderOpen className="text-vca-500 h-4 w-4" />
                           </div>
                           <span className="font-semibold text-gray-900 dark:text-white">{cat.name}</span>
                         </div>
@@ -278,18 +346,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center">
-                        {cat.status === 'ACTIVE' ? (
-                          <Badge className="border-0 bg-emerald-50 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
-                            Hoạt động
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="secondary"
-                            className="bg-gray-100 text-[11px] font-semibold text-gray-700 dark:bg-white/10 dark:text-gray-300"
-                          >
-                            Ẩn
-                          </Badge>
-                        )}
+                        <StatusBadge status={cat.status} />
                       </td>
                       <td className="text-muted-foreground max-w-[200px] truncate px-4 py-3 text-[11px]">
                         {cat.description || <span className="italic opacity-50">Chưa có mô tả</span>}
@@ -305,50 +362,30 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                           {cat.productCount}
                         </Badge>
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 rounded-lg hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-900/30"
-                                onClick={() => openEdit(cat)}
-                              >
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>Chỉnh sửa danh mục</p>
-                            </TooltipContent>
-                          </Tooltip>
-
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 rounded-lg text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/30"
-                                onClick={() => openDelete(cat)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>Xóa danh mục</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </div>
+                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <RowActions
+                          label={`Thao tác với ${cat.name}`}
+                          actions={[
+                            { label: 'Chỉnh sửa danh mục', icon: <Edit className="h-4 w-4" />, onSelect: () => openEdit(cat) },
+                            {
+                              label: 'Xoá danh mục',
+                              icon: <Trash2 className="h-4 w-4" />,
+                              destructive: true,
+                              separated: true,
+                              onSelect: () => openDelete(cat),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
 
-                  {categories.length === 0 && (
+                  {filteredCategories.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="text-muted-foreground py-16 text-center">
+                      <td colSpan={7} className="text-muted-foreground py-16 text-center">
                         <div className="flex flex-col items-center gap-2">
                           <FolderOpen className="h-8 w-8 opacity-30" />
-                          <p>Chưa có danh mục nào. Hãy thêm danh mục đầu tiên!</p>
+                          <p>Không tìm thấy danh mục nào.</p>
                         </div>
                       </td>
                     </tr>
@@ -358,67 +395,45 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
             </div>
 
             {/* ── Pagination Footer ── */}
-            <div className="flex flex-col items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 sm:flex-row dark:border-white/10">
-              <p className="text-muted-foreground text-xs">
-                {categories.length === 0 ? (
-                  'Chưa có danh mục nào'
-                ) : (
-                  <>
-                    Hiển thị{' '}
-                    <span className="font-semibold text-gray-700 dark:text-white">
-                      {Math.min((currentPage - 1) * PAGE_SIZE + 1, categories.length)}–
-                      {Math.min(currentPage * PAGE_SIZE, categories.length)}
-                    </span>{' '}
-                    trong tổng số <span className="font-semibold text-gray-700 dark:text-white">{categories.length}</span> danh mục
-                  </>
-                )}
-              </p>
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 rounded-lg border border-gray-200 dark:border-white/10"
-                  disabled={currentPage <= 1 || categories.length === 0}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                {Array.from({ length: Math.max(1, Math.min(5, totalPages)) }, (_, i) => {
-                  const p =
-                    totalPages <= 5
-                      ? i + 1
-                      : currentPage <= 3
-                        ? i + 1
-                        : currentPage >= totalPages - 2
-                          ? totalPages - 4 + i
-                          : currentPage - 2 + i;
-                  return (
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-gray-200/80 px-4 py-3 dark:border-white/10">
+                <div className="text-muted-foreground text-xs">
+                  Hiển thị {(currentPage - 1) * PAGE_SIZE + 1} - {Math.min(currentPage * PAGE_SIZE, filteredCategories.length)} /{' '}
+                  {filteredCategories.length} danh mục
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  {Array.from({ length: totalPages }).map((_, i) => (
                     <Button
-                      key={p}
-                      size="icon"
-                      disabled={categories.length === 0}
-                      className={`h-8 w-8 rounded-lg text-xs ${
-                        p === currentPage
-                          ? 'bg-amber-500 text-white hover:bg-amber-600'
-                          : 'border border-gray-200 bg-white text-gray-700 hover:border-amber-500 hover:bg-amber-50 dark:border-white/10 dark:bg-transparent dark:text-gray-300'
-                      }`}
-                      onClick={() => setCurrentPage(p)}
+                      key={i + 1}
+                      variant={currentPage === i + 1 ? 'default' : 'outline'}
+                      size="sm"
+                      className={`h-8 w-8 p-0 text-xs ${currentPage === i + 1 ? 'bg-vca-500 hover:bg-vca-600 text-white' : ''}`}
+                      onClick={() => setCurrentPage(i + 1)}
                     >
-                      {p}
+                      {i + 1}
                     </Button>
-                  );
-                })}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 rounded-lg border border-gray-200 dark:border-white/10"
-                  disabled={currentPage >= totalPages || categories.length === 0}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
+                  ))}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </CardContent>
         </Card>
 
@@ -427,10 +442,10 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Plus className="h-4 w-4 text-amber-500" />
+                <Plus className="text-vca-500 h-4 w-4" />
                 Thêm danh mục mới
               </DialogTitle>
-              <DialogDescription>Tạo danh mục để phân loại sản phẩm trong cửa hàng.</DialogDescription>
+              <DialogDescription>Nhập thông tin danh mục sản phẩm mới.</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleCreate} className="space-y-4 pt-2">
               <div className="flex flex-col gap-1">
@@ -438,7 +453,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                   Tên danh mục <span className="text-red-500">*</span>
                 </Label>
                 <Input
-                  placeholder="Ví dụ: Pokemon TCG, Phụ kiện bảo quản..."
+                  placeholder="Ví dụ: Booster Box, Single Card..."
                   {...createForm.getInputProps('name')}
                   onChange={(e) => {
                     createForm.setFieldValue('name', e.target.value);
@@ -452,9 +467,8 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                 <Label className="text-xs font-medium text-gray-600 dark:text-gray-400">
                   Đường dẫn (Slug) <span className="text-red-500">*</span>
                 </Label>
-                <Input placeholder="pokemon-tcg" {...createForm.getInputProps('slug')} className="font-mono text-xs" />
+                <Input placeholder="booster-box" {...createForm.getInputProps('slug')} className="font-mono text-xs" />
                 {createForm.errors.slug && <p className="text-[11px] font-medium text-red-500">{createForm.errors.slug}</p>}
-                <p className="text-muted-foreground text-[11px]">Tự động sinh từ tên. Chỉ gồm chữ thường, số và dấu -</p>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -491,8 +505,8 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                 <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                   Hủy
                 </Button>
-                <Button type="submit" disabled={isSubmitting} className="bg-amber-500 text-white hover:bg-amber-600">
-                  {isSubmitting ? 'Đang lưu...' : 'Tạo danh mục'}
+                <Button type="submit" disabled={isSubmitting} className="bg-vca-500 hover:bg-vca-600 text-white">
+                  {isSubmitting ? 'Đang tạo...' : 'Tạo danh mục'}
                 </Button>
               </DialogFooter>
             </form>
@@ -504,7 +518,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Edit className="h-4 w-4 text-amber-500" />
+                <Edit className="text-vca-500 h-4 w-4" />
                 Chỉnh sửa danh mục
               </DialogTitle>
               <DialogDescription>Cập nhật thông tin cho danh mục "{editTarget?.name}".</DialogDescription>
@@ -567,7 +581,7 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
                 <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
                   Hủy
                 </Button>
-                <Button type="submit" disabled={isSubmitting} className="bg-amber-500 text-white hover:bg-amber-600">
+                <Button type="submit" disabled={isSubmitting} className="bg-vca-500 hover:bg-vca-600 text-white">
                   {isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}
                 </Button>
               </DialogFooter>
@@ -576,41 +590,34 @@ export default function AdminCategoriesPage({ loaderData }: Route.ComponentProps
         </Dialog>
 
         {/* ── Delete Confirm Dialog ── */}
-        <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-red-600">
-                <Trash2 className="h-4 w-4" />
-                Xóa danh mục
-              </DialogTitle>
-              <DialogDescription className="pt-1">
-                Bạn có chắc muốn xóa danh mục{' '}
-                <span className="font-semibold text-gray-900 dark:text-white">"{deleteTarget?.name}"</span>?
-                {deleteTarget && deleteTarget.productCount > 0 && (
-                  <span className="mt-2 block rounded-lg border border-amber-200 bg-amber-50 p-2 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-400">
-                    ⚠️ Danh mục này đang có <strong>{deleteTarget.productCount} sản phẩm</strong>. Sản phẩm sẽ không bị xóa nhưng sẽ
-                    mất phân loại danh mục.
-                  </span>
+        <ConfirmDialog
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          title="Xác nhận xóa danh mục"
+          description={
+            deleteTarget ? (
+              <div className="space-y-2">
+                <p>
+                  Bạn có chắc muốn xóa danh mục{' '}
+                  <span className="font-semibold text-gray-900 dark:text-white">"{deleteTarget.name}"</span>?
+                </p>
+                {deleteTarget.productCount > 0 && (
+                  <p className="border-vca-200 bg-vca-50 text-vca-700 dark:border-vca-900 dark:bg-vca-950 dark:text-vca-400 rounded-lg border p-2.5 text-xs">
+                    ⚠️ Danh mục này đang có <strong>{deleteTarget.productCount} sản phẩm</strong>. Vui lòng chuyển sản phẩm sang
+                    danh mục khác trước khi xóa.
+                  </p>
                 )}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setDeleteOpen(false)}>
-                Hủy
-              </Button>
-              <Button variant="destructive" disabled={isDeleting} onClick={handleDelete} className="gap-2">
-                {isDeleting ? (
-                  'Đang xóa...'
-                ) : (
-                  <>
-                    <Trash2 className="h-3.5 w-3.5" /> Xóa danh mục
-                  </>
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              </div>
+            ) : null
+          }
+          confirmLabel={isDeleting ? 'Đang xóa...' : 'Xóa danh mục'}
+          variant="destructive"
+          loading={isDeleting}
+          onConfirm={handleDelete}
+        />
       </div>
     </TooltipProvider>
   );
 }
+
+export const meta = () => [{ title: 'Danh mục — VCA TCG Admin' }];

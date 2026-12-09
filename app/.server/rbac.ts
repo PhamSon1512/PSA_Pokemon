@@ -1,5 +1,6 @@
 import type { DrizzleDb } from './db';
 import { eq } from 'drizzle-orm';
+import { matchResource } from '~/lib/rbac-catalog';
 import { permissions, rolePermissions, roles } from '~/models';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -111,8 +112,8 @@ export async function loadPolicies(db: DrizzleDb): Promise<void> {
           access.wildcard = true;
           break;
         }
-        if (resource.includes(':')) {
-          // Pattern path (keyMatch2) — goes into sequential patterns array
+        if (resource.includes(':') || resource.endsWith('/*')) {
+          // Pattern path (":param" or trailing "/*" prefix) — goes into sequential patterns array
           access.patterns.push([action, resource]);
         } else {
           // Exact path — O(1) Set lookup
@@ -187,19 +188,9 @@ function expandRoles(sub: string, roleMap: RoleMap): Set<string> {
 // Only used for pattern-based paths (containing ":param").
 // Exact paths short-circuit before reaching this.
 
-const _compiledPatterns = new Map<string, RegExp>();
-
+// ":param" = one segment, trailing "/*" = the path itself and everything below (see rbac-catalog).
 function keyMatch2(request: string, pattern: string): boolean {
-  // pattern === '*' is handled upstream (wildcard flag) — never reaches here
-  if (pattern === request) return true;
-
-  let re = _compiledPatterns.get(pattern);
-  if (!re) {
-    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-    re = new RegExp(`^${escaped.replace(/:[^/]+/g, '[^/]+')}\\/?$`);
-    _compiledPatterns.set(pattern, re);
-  }
-  return re.test(request);
+  return matchResource(request, pattern);
 }
 
 // ─── Core enforce ─────────────────────────────────────────────────────────────

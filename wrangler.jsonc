@@ -7,7 +7,7 @@
     {
       "binding": "DB",
       "database_name": "cms",
-      "database_id": "d1c6ab65-f71b-4ebb-857a-007c723958dd",
+      "database_id": "67462d33-cddc-445d-92ef-9b549ff5b873",
       "migrations_dir": "migrations"
     }
   ],
@@ -57,6 +57,11 @@
           "period": 60
         }
       }
+    ]
+  },
+  "triggers": {
+    "crons": [
+      "0 2 * * *"
     ]
   }
 }

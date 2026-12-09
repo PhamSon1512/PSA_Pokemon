@@ -84,6 +84,25 @@ export const adminUpdateBadgeRoute = createRoute({
   },
 });
 
+export const adminGetBadgeRoute = createRoute({
+  method: 'get',
+  path: '/admin/badges/{id}',
+  tags: ['Admin Badges'],
+  request: {
+    params: z.object({ id: z.string() }),
+  },
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: BadgeSchema.nullable(),
+        },
+      },
+      description: 'Badge detail',
+    },
+  },
+});
+
 export const adminDeleteBadgeRoute = createRoute({
   method: 'delete',
   path: '/admin/badges/{id}',
@@ -102,3 +121,7 @@ export const adminDeleteBadgeRoute = createRoute({
     },
   },
 });
+
+const routes = [adminListBadgesRoute, adminCreateBadgeRoute, adminUpdateBadgeRoute, adminGetBadgeRoute, adminDeleteBadgeRoute];
+
+export default routes;

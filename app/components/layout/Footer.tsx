@@ -1,103 +1,157 @@
+import type { SiteSettings } from '~/.server/services/settings.service';
 import { Link } from 'react-router';
+import { SocialGlyph } from '~/components/layout/FloatingActions';
+import { CandyCane, Stocking } from '~/components/xmas/decor';
+import { filledSocials } from '~/lib/general-settings';
+import { DEFAULT_CONTENT, renderCopyright } from '~/lib/site-content';
 
-export function Footer() {
+interface FooterProps {
+  settings?: SiteSettings;
+  xmas?: boolean;
+}
+
+export function Footer({ settings, xmas = false }: FooterProps) {
+  const brandName = settings?.site?.name || 'VCA TCG';
+  // Same channels as the floating contact buttons (admin → Cài đặt chung); blank ones are hidden.
+  const channels = filledSocials(settings?.social);
+  const hotline = channels.find((c) => c.key === 'hotline');
+  const phone = hotline ? (settings?.social?.hotline ?? '') : '';
+  const email = settings?.footer?.email || '';
+  const address = settings?.footer?.address || '';
+  const content = settings?.content ?? DEFAULT_CONTENT;
+  const shopOn = settings?.features?.shop ?? true;
+  const gradingOn = settings?.features?.grading ?? true;
+  // Links into a switched-off area are hidden, so the footer never points at a redirect.
+  const isLive = (href: string) =>
+    !((!shopOn && /^\/(products|cart|checkout|account\/orders)(\/|$)/.test(href)) || (!gradingOn && /^\/grading(\/|$)/.test(href)));
+  const columns = content.footerColumns
+    .map((col) => ({ ...col, links: col.links.filter((l) => isLive(l.href)) }))
+    .filter((col) => col.links.length > 0);
+
+  const social = channels.filter((c) => c.key !== 'hotline');
+
   return (
-    <footer className="bg-[#17191d] pt-11 text-[#e4e7eb] dark:bg-[#080a0c]">
-      <div className="container grid grid-cols-1 gap-9 pb-9 sm:grid-cols-2 lg:grid-cols-4">
+    <footer className="bg-vca-950 relative mt-auto text-[#c9d2e3]">
+      {xmas && (
+        <>
+          {/* snow resting on the footer's top edge */}
+          <svg
+            aria-hidden
+            viewBox="0 0 1440 28"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-x-0 -top-px block h-[22px] w-full"
+          >
+            <path
+              d="M0 0 H1440 V10 C1360 22 1300 14 1220 18 C1120 24 1060 12 960 16 C860 20 800 26 700 18 C600 10 540 22 440 20 C340 18 280 8 180 14 C110 18 50 24 0 16 Z"
+              fill="#f6f4ef"
+            />
+          </svg>
+          <div aria-hidden className="pointer-events-none absolute top-3 right-[6%] hidden gap-5 md:flex">
+            <Stocking className="vca-sway h-[74px] w-[48px]" color="#c81e2c" />
+            <Stocking className="vca-sway h-[64px] w-[42px] [animation-delay:-1.6s]" color="#17397d" />
+            <Stocking className="vca-sway h-[70px] w-[46px] [animation-delay:-3s]" color="#b98f44" />
+          </div>
+        </>
+      )}
+
+      <div
+        className={`container grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr] ${xmas ? 'pt-16 md:pt-28' : 'pt-16'}`}
+      >
         <div>
-          <div className="mb-3 text-[19px] font-black text-white">CARDVAULT</div>
-          <p className="mb-3 text-xs leading-[1.75] text-[#a7adb6]">
-            Nền tảng xác thực và giao dịch dành cho người sưu tầm — nơi hồ sơ thẻ, giá trị và trải nghiệm sở hữu được kết nối.
-          </p>
-          <p className="text-xs leading-[1.75] text-[#a7adb6]">
-            <b className="text-white">Hotline:</b> 09xx xxx xxx
-            <br />
-            <b className="text-white">Email:</b> support@cardvault.vn
-            <br />
-            <b className="text-white">Địa chỉ:</b> Hà Nội, Việt Nam
-          </p>
-          <div className="mt-4 flex gap-2">
-            {['f', 'Z', '▶', '◎'].map((icon, idx) => (
-              <div
-                key={idx}
-                className="grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] border border-white/10 bg-white/5 text-xs font-black transition hover:bg-white/10"
-              >
-                {icon}
+          <Link to="/" className="mb-5 inline-flex items-center gap-3">
+            <span className="grid h-11 place-items-center rounded-[10px] bg-white px-2">
+              <img src={settings?.site?.logoUrl || '/logo-vca-mark.png'} alt="" className="h-[30px] w-auto object-contain" />
+            </span>
+            <span>
+              <span className="font-display block text-xl leading-none font-semibold text-white">{brandName}</span>
+              <span className="text-gold-300 mt-1.5 block text-[9.5px] font-semibold tracking-[0.26em]">MYSTERY CARD CLUB</span>
+            </span>
+          </Link>
+          <p className="mb-5 max-w-[340px] text-[13px] leading-[1.75] text-[#9aa7c0]">{content.footerAbout}</p>
+          <dl className="space-y-1.5 text-[13px]">
+            {phone && (
+              <div className="flex gap-2">
+                <dt className="w-16 shrink-0 text-[#7f8ca6]">Hotline</dt>
+                <dd>
+                  <a href={hotline!.href} className="hover:text-gold-300 text-white">
+                    {phone}
+                  </a>
+                </dd>
               </div>
-            ))}
-          </div>
+            )}
+            {email && (
+              <div className="flex gap-2">
+                <dt className="w-16 shrink-0 text-[#7f8ca6]">Email</dt>
+                <dd>
+                  <a href={`mailto:${email}`} className="hover:text-gold-300 text-white">
+                    {email}
+                  </a>
+                </dd>
+              </div>
+            )}
+            {address && (
+              <div className="flex gap-2">
+                <dt className="w-16 shrink-0 text-[#7f8ca6]">Địa chỉ</dt>
+                <dd className="text-white/90">{address}</dd>
+              </div>
+            )}
+          </dl>
+          {social.length > 0 && (
+            <div className="mt-5 flex items-center gap-2.5">
+              {social.map((s) => (
+                <a
+                  key={s.key}
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={s.label}
+                  data-social={s.key}
+                  className="grid h-[34px] w-[34px] place-items-center overflow-hidden rounded-[9px] bg-white/[0.07] text-white/80 ring-1 ring-white/10 transition hover:bg-white/15 hover:text-white"
+                >
+                  <SocialGlyph
+                    k={s.key}
+                    className={s.key === 'zalo' || s.key === 'messenger' ? 'h-[26px] w-[26px]' : 'h-[18px] w-[18px]'}
+                  />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div>
-          <div className="mb-3.5 text-[13px] font-black">VỀ CARDVAULT</div>
-          <div className="flex flex-col gap-2.5">
-            <Link to="/products" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Cửa hàng
-            </Link>
-            <Link to="/grading" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Thẩm định thẻ
-            </Link>
-            <Link to="/graded-cards" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Thẻ đã kiểm định
-            </Link>
-            <Link to="/blog" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Bài viết
-            </Link>
-            <Link to="/about" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Về CardVault
-            </Link>
-          </div>
-        </div>
-
-        <div>
-          <div className="mb-3.5 text-[13px] font-black">KHÁM PHÁ</div>
-          <div className="flex flex-col gap-2.5">
-            <Link to="/products?cat=pokemon" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Pokemon
-            </Link>
-            <Link to="/products?cat=onepiece" className="text-xs text-[#a7adb6] transition hover:text-white">
-              One Piece
-            </Link>
-            <Link to="/products?cat=yugioh" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Yu-Gi-Oh!
-            </Link>
-            <Link to="/products?filter=verified" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Thẻ đã xác thực
-            </Link>
-            <Link to="/products?filter=raw" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Thẻ nguyên bản
-            </Link>
-            <Link to="/products?cat=accessories" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Phụ kiện & bảo quản
-            </Link>
-          </div>
-        </div>
-
-        <div>
-          <div className="mb-3.5 text-[13px] font-black">CHÍNH SÁCH</div>
-          <div className="flex flex-col gap-2.5">
-            <Link to="/policy" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Chính sách bảo mật
-            </Link>
-            <Link to="/terms" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Điều khoản sử dụng
-            </Link>
-            <Link to="/policy" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Chính sách mua hàng
-            </Link>
-            <Link to="/policy" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Chính sách vận chuyển
-            </Link>
-            <Link to="/policy" className="text-xs text-[#a7adb6] transition hover:text-white">
-              Chính sách đổi trả
-            </Link>
-          </div>
-        </div>
+        {columns.map((col, i) => (
+          <nav key={`${i}-${col.title}`} aria-label={col.title}>
+            <h3 className="text-gold-300 mb-4 text-[11px] font-semibold tracking-[0.22em] uppercase">{col.title}</h3>
+            <ul className="space-y-2.5">
+              {col.links.map((l, j) => (
+                <li key={`${j}-${l.href}`}>
+                  {l.href.startsWith('/') ? (
+                    <Link to={l.href} className="text-[13.5px] text-[#b4bfd4] transition hover:text-white">
+                      {l.label}
+                    </Link>
+                  ) : (
+                    <a
+                      href={l.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[13.5px] text-[#b4bfd4] transition hover:text-white"
+                    >
+                      {l.label}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
       </div>
-      <div className="border-t border-white/10 py-3.5 text-[11px] text-[#858b94]">
-        <div className="container flex flex-col justify-between gap-5 sm:flex-row">
-          <span>© 2026 CardVault. All rights reserved.</span>
-          <span>Xác thực giá trị. Kết nối cộng đồng sưu tầm.</span>
+
+      <div className="border-t border-white/[0.08]">
+        <div className="container flex flex-col items-center justify-between gap-3 py-5 text-xs text-[#7f8ca6] sm:flex-row">
+          <span>{renderCopyright(content.copyright, brandName)}</span>
+          <span className="flex items-center gap-2">
+            {xmas && <CandyCane className="h-5 w-3" />}
+            {content.disclaimer}
+          </span>
         </div>
       </div>
     </footer>
