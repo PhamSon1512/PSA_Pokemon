@@ -53,6 +53,7 @@ export const ROLE_PERMISSIONS_DDL = [
 ];
 
 export const USERS_DDL = [
+  // Mirrors app/models/user.ts (all migrations applied).
   `CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY NOT NULL,
     email TEXT NOT NULL,
@@ -60,7 +61,19 @@ export const USERS_DDL = [
     first_name TEXT,
     last_name TEXT,
     full_name TEXT,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    province_id TEXT,
+    district_id TEXT,
+    ward_id TEXT,
+    detailed_address TEXT,
+    address_type TEXT,
+    avatar TEXT,
     role TEXT DEFAULT 'user' REFERENCES roles(slug) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    locked_at INTEGER,
+    email_verified_at INTEGER,
+    wallet_balance INTEGER NOT NULL DEFAULT 0,
     refresh_token TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER,
@@ -68,6 +81,7 @@ export const USERS_DDL = [
   )`,
   `CREATE INDEX IF NOT EXISTS user_deleted_at_idx ON users (deleted_at)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS users_email_active_udx ON users (email) WHERE deleted_at IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS users_phone_active_udx ON users (phone) WHERE deleted_at IS NULL`,
 ];
 
 export const MEDIA_DDL = [
