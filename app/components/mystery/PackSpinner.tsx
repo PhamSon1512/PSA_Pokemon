@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { Button } from '~/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '~/components/ui/dialog';
-import { RARITY_META } from '~/lib/mystery';
+import { RARITIES, RARITY_META } from '~/lib/mystery';
 import { cn } from '~/lib/utils';
 import { CardArt } from './CardArt';
 
@@ -251,7 +251,7 @@ export function PackSpinner({ results, pool, onDone }: PackSpinnerProps) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-3 pb-6">
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/55" aria-label="Màu khung theo độ hiếm">
-            {Object.entries(RARITY_META).map(([k, m]) => (
+            {RARITIES.map((k) => [k, RARITY_META[k]] as const).map(([k, m]) => (
               <li key={k} className="flex items-center gap-1.5">
                 <i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: m.color }} />
                 {m.label}

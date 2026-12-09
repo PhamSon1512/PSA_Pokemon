@@ -4,7 +4,7 @@ import { Button } from '~/components/ui/button';
 export default function AccountProductsPage() {
   return (
     <div>
-      <h2 className="mb-6 text-2xl font-bold">Sản phẩm đang bán</h2>
+      <h2 className="text-vca-950 mb-6 text-xl font-bold dark:text-white">Sản phẩm đang bán</h2>
       <div className="border-line rounded-3xl border border-dashed bg-gray-50 py-20 text-center">
         <div className="text-muted-foreground mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-sm">
           <CreditCard className="h-8 w-8" />

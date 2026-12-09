@@ -27,9 +27,8 @@ export default function MysteryHistoryPage({ loaderData }: Route.ComponentProps)
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[10px] font-extrabold tracking-[0.2em] text-[#a17b3b] uppercase">Nhật ký mở túi</div>
-          <h2 className="font-serif text-2xl dark:text-white">Lịch sử quay</h2>
-          <p className="text-muted-foreground text-sm">
+          <h2 className="text-vca-950 text-xl font-bold dark:text-white">Lịch sử quay</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
             {total.toLocaleString('vi-VN')} lượt mở{items.length < total ? ` (hiển thị ${items.length} gần nhất)` : ''} · tổng chi{' '}
             {formatVnd(spent)}
           </p>

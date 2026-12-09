@@ -163,7 +163,7 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
   return (
     <form onSubmit={onSubmit} noValidate className="max-w-[720px]">
       <div className="mb-7">
-        <h2 className="text-2xl font-bold">Hồ sơ</h2>
+        <h2 className="text-vca-950 text-xl font-bold dark:text-white">Hồ sơ</h2>
         <p className="text-muted-foreground mt-1 text-sm">Cập nhật thông tin hiển thị và mật khẩu đăng nhập của bạn</p>
       </div>
 

@@ -18,7 +18,7 @@ import { StatusBadge } from '~/components/ui/status-badge';
 import { Tabs, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { Textarea } from '~/components/ui/textarea';
 import { apiErrorMessage, http } from '~/lib/http';
-import { CARD_STATUS_META, RARITY_META } from '~/lib/mystery';
+import { CARD_STATUS_META, RARITIES, RARITY_META } from '~/lib/mystery';
 import { cn } from '~/lib/utils';
 import { formatVnd } from '~/lib/wallet';
 import { users } from '~/models';
@@ -72,7 +72,7 @@ export default function AccountCollectionPage({ loaderData }: Route.ComponentPro
   const [rarity, setRarity] = useState('all');
   useEffect(() => setRarity('all'), [filter]);
   const byStatus = useMemo(() => (filter === 'all' ? items : items.filter((c) => c.status === filter)), [items, filter]);
-  const rarities = useMemo(() => Object.keys(RARITY_META).filter((r) => byStatus.some((c) => c.cardRarity === r)), [byStatus]);
+  const rarities = useMemo(() => RARITIES.filter((r) => byStatus.some((c) => c.cardRarity === r)), [byStatus]);
   const visible = useMemo(
     () => (rarity === 'all' ? byStatus : byStatus.filter((c) => c.cardRarity === rarity)),
     [byStatus, rarity],
@@ -161,9 +161,8 @@ export default function AccountCollectionPage({ loaderData }: Route.ComponentPro
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[10px] font-extrabold tracking-[0.2em] text-[#a17b3b] uppercase">Bộ sưu tập</div>
-          <h2 className="font-serif text-2xl dark:text-white">Thẻ của tôi</h2>
-          <p className="text-muted-foreground text-sm">
+          <h2 className="text-vca-950 text-xl font-bold dark:text-white">Thẻ của tôi</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
             Chọn những lá bạn muốn cầm trên tay rồi tạo đơn giao. VCA đóng gói cẩn thận và gửi tận nơi.
           </p>
         </div>

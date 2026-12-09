@@ -478,3 +478,136 @@ h6 {
     0 0 10px var(--color-gold-400),
     0 0 5px var(--color-gold-400);
 }
+
+/* ── 3D stat / rarity tiles (odds page) ───────────────────────────────────────
+   Raised face + coloured bottom edge = depth; the pointer tilts the tile (--rx/--ry from JS).
+   The selected rarity glows in its own colour, a light sweep runs across it, the others dim. */
+.tile3d {
+  --c: #98a2b3;
+  --rx: 0deg;
+  --ry: 0deg;
+  --ty: 0px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transform: perspective(720px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--ty));
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.28s ease,
+    opacity 0.28s ease,
+    filter 0.28s ease,
+    border-color 0.28s ease;
+  background:
+    radial-gradient(120% 90% at 15% 0%, color-mix(in srgb, var(--c) 34%, transparent) 0%, transparent 60%),
+    linear-gradient(165deg, color-mix(in srgb, var(--c) 22%, #132a57) 0%, #0c1c3d 58%, #081530 100%);
+  border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -14px 26px -16px color-mix(in srgb, var(--c) 70%, transparent),
+    0 6px 0 color-mix(in srgb, var(--c) 42%, #050d1f),
+    0 18px 30px -14px rgba(0, 0, 0, 0.75);
+  will-change: transform;
+}
+.tile3d::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 34%, transparent 46%);
+  pointer-events: none;
+}
+.tile3d::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -60%;
+  width: 45%;
+  z-index: 1;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  transform: skewX(-18deg) translateX(-140%);
+  opacity: 0;
+  pointer-events: none;
+}
+.tile3d:hover,
+.tile3d:focus-visible {
+  --ty: -5px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -14px 26px -14px color-mix(in srgb, var(--c) 80%, transparent),
+    0 10px 0 color-mix(in srgb, var(--c) 48%, #050d1f),
+    0 28px 44px -16px color-mix(in srgb, var(--c) 55%, rgba(0, 0, 0, 0.8));
+}
+.tile3d:hover::after {
+  opacity: 1;
+  animation: tile3d-sweep 0.9s ease-out;
+}
+.tile3d:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.tile3d:active {
+  --ty: 1px;
+}
+.tile3d[aria-pressed='true'] {
+  --ty: -3px;
+  border-color: var(--c);
+  background:
+    radial-gradient(130% 100% at 50% 0%, color-mix(in srgb, var(--c) 55%, transparent) 0%, transparent 65%),
+    linear-gradient(165deg, color-mix(in srgb, var(--c) 34%, #132a57) 0%, #0e2049 60%, #0a1a3a 100%);
+  box-shadow:
+    0 0 0 2px var(--c),
+    0 0 26px 2px color-mix(in srgb, var(--c) 65%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 22px color-mix(in srgb, var(--c) 45%, transparent),
+    0 8px 0 color-mix(in srgb, var(--c) 55%, #050d1f),
+    0 26px 44px -14px color-mix(in srgb, var(--c) 70%, transparent);
+  animation: tile3d-glow 2.4s ease-in-out infinite;
+}
+.tile3d[aria-pressed='true']::after {
+  opacity: 1;
+  animation: tile3d-sweep 2.4s ease-in-out infinite;
+}
+.tiles-filtering .tile3d[aria-pressed='false'] {
+  opacity: 0.5;
+  filter: saturate(0.55);
+}
+.tiles-filtering .tile3d[aria-pressed='false']:hover {
+  opacity: 0.85;
+  filter: none;
+}
+.tile3d-gem {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c) 80%, transparent));
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tile3d:hover .tile3d-gem,
+.tile3d[aria-pressed='true'] .tile3d-gem {
+  transform: translateZ(0) scale(1.15) rotate(-8deg);
+}
+@keyframes tile3d-sweep {
+  from {
+    transform: skewX(-18deg) translateX(-140%);
+  }
+  to {
+    transform: skewX(-18deg) translateX(420%);
+  }
+}
+@keyframes tile3d-glow {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.18);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile3d,
+  .tile3d-gem {
+    transition: none;
+    transform: none !important;
+  }
+  .tile3d::after,
+  .tile3d[aria-pressed='true'] {
+    animation: none;
+  }
+}

@@ -39,6 +39,7 @@ import { isAdminRole, roleLabel } from '~/lib/roles';
 import { logout, store } from '~/lib/store';
 import { cn } from '~/lib/utils';
 import { GlobalSearchDialog } from './GlobalSearchDialog';
+import { WalletChip } from './WalletChip';
 
 interface HeaderProps {
   settings?: SiteSettings;
@@ -291,6 +292,7 @@ export function Header({ settings, xmas = false }: HeaderProps) {
                   </Button>
                 ) : (
                   <>
+                    <WalletChip />
                     <DropdownMenu>
                       <AppTooltip content={unreadCount > 0 ? `${unreadCount} thông báo chưa đọc` : 'Thông báo'} side="bottom">
                         <DropdownMenuTrigger asChild>

@@ -26,7 +26,7 @@ export default function AccountGradingPage({ loaderData }: Route.ComponentProps)
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold dark:text-white">Hồ sơ thẩm định của tôi</h2>
+        <h2 className="text-vca-950 text-xl font-bold dark:text-white">Hồ sơ thẩm định của tôi</h2>
         <Button asChild size="sm" className="bg-brand hover:bg-brand-dark rounded-xl font-bold text-white">
           <Link to="/grading/submit">
             <Plus className="mr-1.5 h-4 w-4" /> Gửi thẻ thẩm định

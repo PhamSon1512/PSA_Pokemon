@@ -16,6 +16,7 @@ import { getOptionalUserId } from '~/.server/guard';
 import { cached } from '~/.server/isolate-cache';
 import { getHomepagePack, listRecentPublicPulls } from '~/.server/services/mystery.service';
 import { getWalletBalance } from '~/.server/services/wallet.service';
+import { notifyWalletChanged } from '~/components/layout/WalletChip';
 import { CardArt, FoilFrame } from '~/components/mystery/CardArt';
 import { CardDetailDialog } from '~/components/mystery/CardDetailDialog';
 import { CardRail } from '~/components/mystery/CardRail';
@@ -111,9 +112,9 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
   const [opening, setOpening] = useState<number | null>(null);
   const [results, setResults] = useState<PullResult[] | null>(null);
   const [spinning, setSpinning] = useState<PullResult[] | null>(null);
-  // Full card list & odds live on their own page, opened in a new tab.
+  // Full card list & odds live on their own page (same tab; Back returns to the pack).
   const oddsHref = pack ? `/ty-le?pack=${encodeURIComponent(pack.slug ?? pack.id)}` : '/ty-le';
-  const showOdds = () => window.open(oddsHref, '_blank', 'noopener');
+  const showOdds = () => navigate(oddsHref);
   const [detail, setDetail] = useState<Card | null>(null);
   const railA = useRef<CardRailHandle | null>(null);
   const railB = useRef<CardRailHandle | null>(null);
@@ -191,6 +192,7 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
       await new Promise((r) => setTimeout(r, Math.max(0, 450 - (Date.now() - started))));
       setSpinning(res.data.results);
       revalidator.revalidate();
+      notifyWalletChanged();
     } catch (err: any) {
       toast.error(apiErrorMessage(err, 'Chưa mở được túi, bạn thử lại giúp VCA nhé'));
       revalidator.revalidate();
@@ -395,14 +397,9 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
                 <div className="mb-2 flex items-baseline justify-between gap-3">
                   <h3 className="text-vca-900 text-[11px] font-semibold tracking-[0.14em] uppercase">Lá hiếm nhất & tỷ lệ</h3>
                   {cards.length > 0 && (
-                    <a
-                      href={oddsHref}
-                      target="_blank"
-                      rel="noopener"
-                      className="text-vca-700 text-[12.5px] font-semibold underline-offset-4 hover:underline"
-                    >
+                    <Link to={oddsHref} className="text-vca-700 text-[12.5px] font-semibold underline-offset-4 hover:underline">
                       Xem đủ {cards.length} lá
-                    </a>
+                    </Link>
                   )}
                 </div>
                 <div className="bg-vca-900/10 flex h-1.5 overflow-hidden rounded-full">
@@ -477,9 +474,9 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
                           variant="ghost"
                           className="text-gold-200 ml-1 h-9 rounded-full border border-white/15 px-3.5 text-[12.5px] font-semibold hover:bg-white/10 hover:text-white"
                         >
-                          <a href={oddsHref} target="_blank" rel="noopener">
+                          <Link to={oddsHref}>
                             <Eye className="h-4 w-4" strokeWidth={1.75} /> Tỷ lệ
-                          </a>
+                          </Link>
                         </Button>
                       </AppTooltip>
                     )}

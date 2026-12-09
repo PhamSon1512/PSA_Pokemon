@@ -27,7 +27,7 @@ export default function AccountOrdersPage({ loaderData }: Route.ComponentProps) 
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold dark:text-white">Đơn hàng của tôi</h2>
+      <h2 className="text-vca-950 text-xl font-bold dark:text-white">Đơn hàng của tôi</h2>
       {orders.length === 0 ? (
         <div className="border-line flex flex-col items-center justify-center rounded-2xl border border-dashed bg-white p-12 text-center dark:border-white/10 dark:bg-[#171c22]">
           <Package className="text-muted-foreground mb-3 h-10 w-10 opacity-50" />

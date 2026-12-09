@@ -1,7 +1,7 @@
 import type { Route } from './+types/wallet';
 import type { TopupView } from '~/components/wallet/TopupDialog';
-import { useState } from 'react';
-import { useRevalidator } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useRevalidator, useSearchParams } from 'react-router';
 import { ArrowDownLeft, ArrowUpRight, Plus, QrCode, ReceiptText, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getDb } from '~/.server/db';
@@ -60,6 +60,20 @@ export default function AccountWalletPage({ loaderData }: Route.ComponentProps) 
     setDialogOpen(true);
   };
 
+  // Header "Nạp" button lands here with ?nap=1: open the top-up form straight away.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('nap') !== '1') return;
+    openNew();
+    setSearchParams(
+      (p) => {
+        p.delete('nap');
+        return p;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const openExisting = async (id: string) => {
     try {
       const res = await http.get<TopupView>(`/api/wallet/topups/${id}`);
@@ -106,7 +120,7 @@ export default function AccountWalletPage({ loaderData }: Route.ComponentProps) 
             <div className="flex items-center gap-2 text-[11px] font-extrabold tracking-[0.2em] text-[#e4c98d] uppercase">
               <Wallet className="h-4 w-4" /> Số dư ví VCA
             </div>
-            <div className="mt-2 font-serif text-4xl text-[#f1d99e]">{formatVnd(balance)}</div>
+            <div className="mt-2 text-4xl font-bold text-[#f1d99e] tabular-nums">{formatVnd(balance)}</div>
             <p className="mt-2 text-xs text-[#c4d0ca]">Dùng để mở túi mù, thanh toán đơn hàng cửa hàng và phí thẩm định.</p>
           </div>
           <Button

@@ -110,7 +110,7 @@ export function TopupDialog({
     <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
       <DialogContent className="max-h-[92vh] gap-0 overflow-y-auto p-0 sm:max-w-[480px]">
         {/* Header: title + 2-step progress */}
-        <div className="border-line border-b px-6 pt-6 pb-5">
+        <div className="border-line bg-background sticky top-0 z-10 border-b px-6 pt-6 pb-5 dark:bg-[#111a2d]">
           <DialogHeader className="text-left">
             <div className="flex items-center gap-3">
               <span className="text-vca-950 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#e2c483] to-[#b98f44] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]">

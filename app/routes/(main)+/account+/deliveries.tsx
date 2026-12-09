@@ -59,9 +59,8 @@ export default function AccountDeliveriesPage({ loaderData }: Route.ComponentPro
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[10px] font-extrabold tracking-[0.2em] text-[#a17b3b] uppercase">Giao thẻ thật</div>
-          <h2 className="font-serif text-2xl dark:text-white">Đơn giao thẻ</h2>
-          <p className="text-muted-foreground text-sm">Theo dõi từng đơn từ lúc VCA đóng gói đến khi thẻ tới tay bạn.</p>
+          <h2 className="text-vca-950 text-xl font-bold dark:text-white">Đơn giao thẻ</h2>
+          <p className="text-muted-foreground mt-1 text-sm">Theo dõi từng đơn từ lúc VCA đóng gói đến khi thẻ tới tay bạn.</p>
         </div>
         <Button asChild className="rounded-xl">
           <Link to="/account/collection">Chọn thẻ để giao</Link>

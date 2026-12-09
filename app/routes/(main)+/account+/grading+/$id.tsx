@@ -66,7 +66,7 @@ export default function AccountGradingDetailPage({ loaderData }: Route.Component
       </div>
 
       <div className="border-line rounded-2xl border bg-white p-6 shadow-xs dark:border-white/10 dark:bg-[#171c22]">
-        <h2 className="text-xl font-black dark:text-white">Hồ sơ #{submission.submissionNo}</h2>
+        <h2 className="text-vca-950 text-xl font-bold dark:text-white">Hồ sơ #{submission.submissionNo}</h2>
         <div className="text-muted-foreground mt-2 flex flex-wrap gap-4 text-xs">
           <span>
             Người gửi: {submission.contactName} ({submission.contactPhone})

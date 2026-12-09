@@ -1,8 +1,22 @@
+import type { CSSProperties, PointerEvent } from 'react';
 import type { Route } from './+types/ty-le';
 import type { PublicMysteryPack } from '~/.server/services/mystery.service';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useRevalidator, useSearchParams } from 'react-router';
-import { ChevronLeft, ChevronRight, Gift, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Gift,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Ticket,
+  X,
+} from 'lucide-react';
 import { getDb } from '~/.server/db';
 import { cached } from '~/.server/isolate-cache';
 import { listPublicPacks } from '~/.server/services/mystery.service';
@@ -40,6 +54,36 @@ export const meta: Route.MetaFunction = ({ data }) => {
     },
   ];
 };
+
+/** Pointer tilt for the 3D tiles: writes --rx/--ry on the tile, CSS does the rest. */
+const tilt = {
+  onPointerMove(e: PointerEvent<HTMLElement>) {
+    if (e.pointerType !== 'mouse') return;
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    el.style.setProperty('--ry', `${(x * 14).toFixed(2)}deg`);
+    el.style.setProperty('--rx', `${(-y * 14).toFixed(2)}deg`);
+  },
+  onPointerLeave(e: PointerEvent<HTMLElement>) {
+    e.currentTarget.style.removeProperty('--rx');
+    e.currentTarget.style.removeProperty('--ry');
+  },
+};
+
+/** Faceted gem in the rarity colour. */
+function RarityGem({ color }: { color: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className="tile3d-gem h-6 w-6 sm:h-8 sm:w-8" aria-hidden>
+      <path d="M9 4h14l7 8-14 17L2 12z" fill={color} />
+      <path d="M2 12h28L16 29z" fill="black" fillOpacity="0.28" />
+      <path d="M9 4l3 8h8l3-8z" fill="white" fillOpacity="0.35" />
+      <path d="M12 12l4 17 4-17z" fill="white" fillOpacity="0.18" />
+      <path d="M9 4h14l7 8-14 17L2 12z" fill="none" stroke="white" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 /** Pack picker → Card list, filters live in the URL so refresh / share keeps them. */
 export default function OddsPage({ loaderData }: Route.ComponentProps) {
@@ -130,6 +174,12 @@ export default function OddsPage({ loaderData }: Route.ComponentProps) {
         {/* ── Heading ── */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
+            <Link
+              to="/"
+              className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/70 transition-colors hover:text-white"
+            >
+              <ArrowLeft className="h-4 w-4" /> Về túi mù
+            </Link>
             <p className="text-gold-300 flex items-center gap-2 text-[12px] font-semibold tracking-[0.22em] uppercase">
               <Sparkles className="h-3.5 w-3.5" /> Card pool
             </p>
@@ -186,20 +236,53 @@ export default function OddsPage({ loaderData }: Route.ComponentProps) {
           </div>
         </div>
 
-        {/* ── Stats + rarity filter ── */}
-        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-[1.25fr_1.25fr_repeat(5,minmax(0,1fr))]">
-          <div className="bg-ruby-700/90 rounded-2xl border border-white/10 p-4">
-            <p className="text-[12px] font-semibold tracking-[0.12em] text-white/80 uppercase">Tổng loại thẻ</p>
-            <p className="font-display mt-2 text-[34px] leading-none font-semibold tabular-nums">{cards.length}</p>
-          </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14532d]/90 p-4">
-            <p className="text-[12px] font-semibold tracking-[0.12em] text-white/80 uppercase">Lượt còn lại</p>
-            <p className="font-display mt-2 text-[34px] leading-none font-semibold tabular-nums">
-              {pack.remainingStock.toLocaleString('vi-VN')}
-              <span className="ml-1 text-[14px] font-normal text-white/60">/{pack.totalStock.toLocaleString('vi-VN')}</span>
+        {/* ── Stats + rarity filter (3D tiles; the selected rarity glows, the others dim) ── */}
+        <div
+          className={cn(
+            'mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-[1.3fr_1.3fr_repeat(5,minmax(0,1fr))]',
+            rarity && 'tiles-filtering',
+          )}
+        >
+          <div className="tile3d rounded-2xl p-4 sm:p-5" style={{ '--c': '#e5484d' } as CSSProperties} {...tilt}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11.5px] font-semibold tracking-[0.14em] text-white/80 uppercase">Tổng loại thẻ</p>
+              <span className="tile3d-gem grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(145deg,#ff7a80,#b8192a)] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_4px_0_#6b0d18]">
+                <Layers className="h-[18px] w-[18px]" strokeWidth={2} />
+              </span>
+            </div>
+            <p className="font-display mt-2 text-[38px] leading-none font-semibold tabular-nums drop-shadow-[0_3px_0_rgba(0,0,0,0.35)]">
+              {cards.length}
             </p>
+            <p className="mt-1.5 text-[12px] text-white/60">lá trong túi này</p>
           </div>
-          <div className="col-span-2 grid grid-cols-5 gap-1.5 sm:gap-3 lg:contents">
+          <div className="tile3d rounded-2xl p-4 sm:p-5" style={{ '--c': '#22b573' } as CSSProperties} {...tilt}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11.5px] font-semibold tracking-[0.14em] text-white/80 uppercase">Lượt còn lại</p>
+              <span className="tile3d-gem grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(145deg,#5be3a3,#15804f)] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_4px_0_#0b4a2d]">
+                <Ticket className="h-[18px] w-[18px]" strokeWidth={2} />
+              </span>
+            </div>
+            <p className="font-display mt-2 text-[38px] leading-none font-semibold tabular-nums drop-shadow-[0_3px_0_rgba(0,0,0,0.35)]">
+              {pack.remainingStock.toLocaleString('vi-VN')}
+              <span className="ml-1 font-sans text-[14px] font-medium text-white/55">
+                / {pack.totalStock.toLocaleString('vi-VN')}
+              </span>
+            </p>
+            <div
+              className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-black/35"
+              role="progressbar"
+              aria-label="Lượt còn lại trong túi"
+              aria-valuemin={0}
+              aria-valuemax={pack.totalStock}
+              aria-valuenow={pack.remainingStock}
+            >
+              <div
+                className="h-full rounded-full bg-[linear-gradient(90deg,#15804f,#5be3a3)] shadow-[0_0_10px_#22b573]"
+                style={{ width: `${pack.totalStock ? Math.min(100, (pack.remainingStock / pack.totalStock) * 100) : 0}%` }}
+              />
+            </div>
+          </div>
+          <div className="col-span-2 grid grid-cols-5 gap-2 sm:gap-3 lg:contents" role="group" aria-label="Lọc theo độ hiếm">
             {tiers.map((t) => {
               const meta = RARITY_META[t.rarity];
               const active = rarity === t.rarity;
@@ -208,20 +291,32 @@ export default function OddsPage({ loaderData }: Route.ComponentProps) {
                   key={t.rarity}
                   type="button"
                   aria-pressed={active}
+                  aria-label={`${meta.label}: ${formatRate(t.pct)}, ${t.count} thẻ${active ? ', đang lọc' : ''}`}
                   onClick={() => update({ rarity: active ? null : t.rarity })}
-                  className={cn(
-                    'rounded-xl border bg-white/[0.04] px-1 py-2.5 text-center transition-colors hover:bg-white/[0.08] sm:rounded-2xl sm:p-4',
-                    active ? 'border-white/60 bg-white/[0.1]' : 'border-white/10',
-                  )}
-                  style={{ borderTopColor: meta.color, borderTopWidth: 3 }}
+                  className="tile3d flex flex-col items-center rounded-xl px-1 pt-3 pb-2.5 text-center sm:rounded-2xl sm:px-3 sm:pt-4 sm:pb-4"
+                  style={{ '--c': meta.color } as CSSProperties}
+                  {...tilt}
                 >
-                  <p className="truncate text-[10.5px] font-semibold sm:text-[13px]" style={{ color: meta.color }}>
+                  {active && (
+                    <span
+                      className="absolute top-1.5 right-1.5 z-[2] grid h-5 w-5 place-items-center rounded-full text-white shadow-md sm:top-2 sm:right-2"
+                      style={{ background: meta.color }}
+                      aria-hidden
+                    >
+                      <Check className="h-3 w-3" strokeWidth={3} />
+                    </span>
+                  )}
+                  <RarityGem color={meta.color} />
+                  <p
+                    className="mt-1.5 max-w-full truncate text-[10.5px] font-bold tracking-wide sm:mt-2 sm:text-[13px]"
+                    style={{ color: meta.color }}
+                  >
                     {meta.label}
                   </p>
-                  <p className="font-display mt-1 text-[14px] leading-none font-semibold tabular-nums sm:mt-1.5 sm:text-[22px]">
+                  <p className="font-display mt-1 text-[14px] leading-none font-semibold tabular-nums drop-shadow-[0_2px_0_rgba(0,0,0,0.35)] sm:text-[24px]">
                     {formatRate(t.pct)}
                   </p>
-                  <p className="mt-1 text-[10px] text-white/50 sm:text-[11px]">{t.count} thẻ</p>
+                  <p className="mt-1 text-[10px] text-white/55 sm:text-[11.5px]">{t.count} thẻ</p>
                 </button>
               );
             })}
@@ -229,7 +324,7 @@ export default function OddsPage({ loaderData }: Route.ComponentProps) {
         </div>
         <p className="mt-3 text-[13px] text-white/60">
           Tỷ lệ của lượt quay kế tiếp, tính theo số thẻ còn trong túi. Lá hết bản rời khỏi vòng quay và tỷ lệ các lá còn lại được
-          cập nhật ngay. Bấm một độ hiếm để lọc.
+          cập nhật ngay. Bấm một độ hiếm để lọc, bấm lại để bỏ lọc.
         </p>
 
         {/* ── Toolbar ── */}
