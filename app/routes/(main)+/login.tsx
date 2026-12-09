@@ -1,9 +1,11 @@
+import type { Route } from './+types/login';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSnapshot } from 'valtio';
 import xior from 'xior';
+import { hasSession } from '~/.server/guard';
 import { AuthShell } from '~/components/auth/AuthShell';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
@@ -11,7 +13,12 @@ import { Label } from '~/components/ui/label';
 import { isAdminRole } from '~/lib/roles';
 import { login, logout, restoreFromStorage, store } from '~/lib/store';
 
-export default function LoginPage() {
+export async function loader({ request, context }: Route.LoaderArgs) {
+  return { signedIn: await hasSession(request, context) };
+}
+
+export default function LoginPage({ loaderData }: Route.ComponentProps) {
+  const { signedIn } = loaderData;
   const navigate = useNavigate();
   const snap = useSnapshot(store);
   const [email, setEmail] = useState('');
@@ -31,29 +38,17 @@ export default function LoginPage() {
     return next;
   };
 
-  // Handle redirects and stale state safely after render
+  // Already signed in → leave the login page. A remembered user without a server session is stale.
+  // (Auth cookies are HttpOnly: the loader tells us whether the session exists.)
+  // Runs on arrival only: after a successful submit, handleSubmit navigates by itself.
   useEffect(() => {
     restoreFromStorage();
-    if (snap.user) {
-      const hasToken = typeof document !== 'undefined' && document.cookie.includes('token=');
-      if (hasToken) {
-        const role = snap.user.role;
-        if (isAdminRole(role)) {
-          navigate('/admin', { replace: true });
-        } else {
-          navigate('/', { replace: true });
-        }
-      } else {
-        // Clear local state and localStorage if token is missing
-        logout();
-      }
-    }
-  }, [snap.user, navigate]);
-
-  // If already logged in AND cookie exists, don't render the form while redirecting
-  if (snap.user && typeof document !== 'undefined' && document.cookie.includes('token=')) {
-    return null;
-  }
+    const remembered = store.user;
+    if (!remembered) return;
+    if (signedIn) navigate(isAdminRole(remembered.role) ? '/admin' : '/', { replace: true });
+    else logout();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

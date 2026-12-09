@@ -46,7 +46,19 @@ import {
 import { EmptyBlock, ListSearch } from '~/components/ui/list-controls';
 import { StatusBadge } from '~/components/ui/status-badge';
 import { http } from '~/lib/http';
-import { computeRates, formatBps, formatRate, oddsByRarity, PACK_STATUS_META, RARITY_META, suggestWeights } from '~/lib/mystery';
+import {
+  bpsToPctText,
+  computeRates,
+  formatBps,
+  formatRate,
+  FULL_BPS,
+  oddsByRarity,
+  PACK_STATUS_META,
+  parsePctToBps,
+  RARITY_META,
+  sharesToBps,
+  suggestRates,
+} from '~/lib/mystery';
 import { cn } from '~/lib/utils';
 import { formatVnd } from '~/lib/wallet';
 
@@ -64,8 +76,6 @@ export const meta: Route.MetaFunction = ({ data }) => [
 type Detail = Awaited<ReturnType<typeof adminGetPack>>;
 type CardRow = Detail['cards'][number];
 type Pulls = Awaited<ReturnType<typeof adminListPulls>>;
-
-const MAX_WEIGHT = 100_000_000;
 
 function apiErr(err: any, fallback: string) {
   return err?.response?.data?.error || err?.message || fallback;
@@ -114,7 +124,7 @@ function Kpi({
 
 function notDrawableReason(c: { status: string; weight: number; remainingQuantity: number | null }) {
   if (c.status !== 'ACTIVE') return 'Đang tắt, không quay';
-  if (c.weight <= 0) return 'Trọng số 0, không quay';
+  if (c.weight <= 0) return 'Tỷ lệ 0%, không quay';
   return 'Hết thẻ thật';
 }
 
@@ -140,28 +150,34 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
   const drawableSaved = cards.filter((c) => c.drawable);
   const stockPct = pack.totalStock ? Math.max(0, Math.min(100, (pack.remainingStock / pack.totalStock) * 100)) : 0;
 
-  // ── Weights: live recompute with the SAME function the server uses ──
-  const weightErrors = useMemo(() => {
-    const out: Record<string, string> = {};
+  // ── Rates: admins type %, saved as basis points that must add up to exactly 100% ──
+  const activeCards = useMemo(() => cards.filter((c) => c.status === 'ACTIVE'), [cards]);
+  /** Current saved rates of the active cards, normalised to exactly 10000 bps. */
+  const savedBps = useMemo(() => sharesToBps(Object.fromEntries(activeCards.map((c) => [c.id, c.weight]))), [activeCards]);
+  const draftBps = useMemo(() => {
+    const out: Record<string, number | null> = {};
     if (!draft) return out;
-    for (const [id, v] of Object.entries(draft)) {
-      if (!/^\d+$/.test(v.trim())) out[id] = 'Số nguyên ≥ 0';
-      else if (Number(v) > MAX_WEIGHT) out[id] = 'Tối đa 100.000.000';
-    }
+    for (const [id, v] of Object.entries(draft)) out[id] = parsePctToBps(v);
     return out;
   }, [draft]);
+  const weightErrors = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [id, v] of Object.entries(draftBps)) if (v == null) out[id] = '0–100, tối đa 2 số lẻ';
+    return out;
+  }, [draftBps]);
+  const draftTotal = useMemo(() => Object.values(draftBps).reduce<number>((s, v) => s + (v ?? 0), 0), [draftBps]);
   const effective = useMemo(
     () =>
       cards.map((c) => ({
         ...c,
-        weight: draft && draft[c.id] !== undefined && !weightErrors[c.id] ? Number(draft[c.id]) : c.weight,
+        weight: draft && draftBps[c.id] != null ? (draftBps[c.id] as number) : c.weight,
       })),
-    [cards, draft, weightErrors],
+    [cards, draft, draftBps],
   );
   const live = useMemo(() => computeRates(effective), [effective]);
   const liveById = useMemo(() => new Map(live.cards.map((c) => [c.id, c])), [live]);
-  const changed = draft ? cards.filter((c) => draft[c.id] !== undefined && draft[c.id] !== String(c.weight)) : [];
-  const dirty = changed.length > 0;
+  const changed = draft ? activeCards.filter((c) => draftBps[c.id] != null && draftBps[c.id] !== savedBps[c.id]) : [];
+  const dirty = changed.length > 0 || (!!draft && Object.keys(weightErrors).length > 0);
   const shownOdds = useMemo(() => oddsByRarity(cards), [cards]);
   const draftOdds = useMemo(() => oddsByRarity(effective), [effective]);
 
@@ -175,30 +191,31 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
     return () => window.removeEventListener('beforeunload', onUnload);
   }, [dirty]);
 
+  /** Open the % editor for the active cards, from the saved rates or a suggestion (bps). */
   const startEditing = (preset?: Record<string, number>) => {
-    setDraft(Object.fromEntries(cards.map((c) => [c.id, String(preset?.[c.id] ?? c.weight)])));
+    setDraft(Object.fromEntries(activeCards.map((c) => [c.id, bpsToPctText(preset?.[c.id] ?? savedBps[c.id] ?? 0)])));
   };
 
   const saveWeights = async () => {
     if (!draft) return;
     if (Object.keys(weightErrors).length) {
-      toast.error('Có trọng số chưa hợp lệ, xem các ô viền đỏ');
+      toast.error('Có tỷ lệ chưa hợp lệ, xem các ô viền đỏ');
       return;
     }
-    if (live.total <= 0 && isActive) {
-      toast.error('Túi đang bán cần ít nhất 1 thẻ có trọng số > 0');
+    if (draftTotal !== FULL_BPS) {
+      toast.error(`Tổng tỷ lệ phải đúng 100%, hiện là ${formatBps(draftTotal)}`);
       return;
     }
     setSavingWeights(true);
     try {
       await http.put(`/api/admin/mystery-packs/${pack.id}/weights`, {
-        weights: changed.map((c) => ({ id: c.id, weight: Number(draft[c.id]) })),
+        weights: activeCards.map((c) => ({ id: c.id, weight: draftBps[c.id] as number })),
       });
-      toast.success(`Đã lưu trọng số ${changed.length} thẻ. Khách thấy tỷ lệ mới ngay.`);
+      toast.success('Đã lưu tỷ lệ. Khách thấy tỷ lệ mới ngay.');
       setDraft(null);
       revalidator.revalidate();
     } catch (err) {
-      toast.error(apiErr(err, 'Chưa lưu được trọng số'));
+      toast.error(apiErr(err, 'Chưa lưu được tỷ lệ'));
     } finally {
       setSavingWeights(false);
     }
@@ -232,7 +249,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
 
   const requestActivation = () => {
     if (!isActive && drawableSaved.length === 0) {
-      toast.error('Thêm ít nhất 1 thẻ đang bật, trọng số > 0 trước khi mở bán.');
+      toast.error('Thêm ít nhất 1 thẻ đang bật có tỷ lệ lớn hơn 0% trước khi mở bán.');
       return;
     }
     setActivation({ pack, to: isActive ? 'INACTIVE' : 'ACTIVE', activeOther: isActive ? null : activeOther });
@@ -410,8 +427,8 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
           title="Thẻ trong túi & tỷ lệ quay"
           description={
             draft
-              ? 'Đang chỉnh trọng số: tỷ lệ cập nhật ngay khi bạn gõ. Bấm “Lưu trọng số” để áp dụng cho khách.'
-              : 'Tỷ lệ = trọng số của thẻ ÷ tổng trọng số các thẻ đang quay được.'
+              ? 'Nhập % cho từng thẻ đang bật. Tổng phải đúng 100% mới lưu được.'
+              : 'Thêm thẻ và nhập số lượng, hệ thống tự chia tỷ lệ (tổng 100%). Thẻ hết hàng hoặc đang tắt không được quay, phần % của nó chia đều lại cho các thẻ còn lại.'
           }
           actions={
             draft ? (
@@ -425,9 +442,27 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                 >
                   Huỷ
                 </Button>
-                <Button type="button" className="rounded-xl font-bold" disabled={savingWeights || !dirty} onClick={saveWeights}>
+                <span
+                  className={cn(
+                    'self-center rounded-lg px-2.5 py-1 text-[13px] font-semibold tabular-nums',
+                    draftTotal === FULL_BPS ? 'bg-emerald-500/10 text-emerald-700' : 'bg-red-500/10 text-red-700',
+                  )}
+                  aria-live="polite"
+                >
+                  Tổng {formatBps(draftTotal)}
+                  {draftTotal !== FULL_BPS &&
+                    (draftTotal < FULL_BPS
+                      ? ` · thiếu ${formatBps(FULL_BPS - draftTotal)}`
+                      : ` · thừa ${formatBps(draftTotal - FULL_BPS)}`)}
+                </span>
+                <Button
+                  type="button"
+                  className="rounded-xl font-bold"
+                  disabled={savingWeights || !dirty || draftTotal !== FULL_BPS || Object.keys(weightErrors).length > 0}
+                  onClick={saveWeights}
+                >
                   {savingWeights && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                  Lưu trọng số{dirty ? ` (${changed.length})` : ''}
+                  Lưu tỷ lệ
                 </Button>
               </>
             ) : (
@@ -435,7 +470,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button type="button" variant="outline" className="rounded-xl" disabled={!cards.length}>
-                      <Wand2 className="mr-1.5 h-4 w-4" /> Gợi ý trọng số
+                      <Wand2 className="mr-1.5 h-4 w-4" /> Tự chia tỷ lệ
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-72 rounded-xl p-1">
@@ -444,17 +479,19 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                     </DropdownMenuLabel>
                     <DropdownMenuItem
                       className="flex-col items-start gap-0.5 rounded-lg px-2.5 py-2"
-                      onSelect={() => startEditing(suggestWeights(cards as any, 'quantity'))}
+                      onSelect={() => startEditing(suggestRates(cards as any, 'quantity'))}
                     >
                       <span className="text-[13px] font-semibold">Theo số thẻ thật còn lại</span>
-                      <span className="text-[12px] text-[#7a8196]">Tỷ lệ đúng bằng tỷ trọng số thẻ trong túi</span>
+                      <span className="text-[12px] text-[#7a8196]">10 trên 100 thẻ = 10%</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className="flex-col items-start gap-0.5 rounded-lg px-2.5 py-2"
-                      onSelect={() => startEditing(suggestWeights(cards as any, 'rarity'))}
+                      onSelect={() => startEditing(suggestRates(cards as any, 'rarity'))}
                     >
                       <span className="text-[13px] font-semibold">Theo độ hiếm</span>
-                      <span className="text-[12px] text-[#7a8196]">Thường 55% · Khá hiếm 25% · Hiếm 12% · …</span>
+                      <span className="text-[12px] text-[#7a8196]">
+                        Common 60% · Rare 25% · Epic 10% · Legendary 4% · Mythic 1%
+                      </span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -465,7 +502,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                   disabled={!cards.length}
                   onClick={() => startEditing()}
                 >
-                  <Scale className="mr-1.5 h-4 w-4" /> Chỉnh trọng số
+                  <Scale className="mr-1.5 h-4 w-4" /> Chỉnh tỷ lệ %
                 </Button>
                 <Button type="button" className="rounded-xl font-bold" onClick={() => setCardDialog({ open: true, card: null })}>
                   <Plus className="mr-1.5 h-4 w-4" /> Thêm thẻ
@@ -479,7 +516,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
             <EmptyBlock
               icon={<Gift className="h-5 w-5" />}
               title="Túi chưa có thẻ"
-              hint="Thêm thẻ và đặt trọng số để có thể mở bán."
+              hint="Thêm thẻ và nhập số lượng, hệ thống tự chia tỷ lệ để mở bán."
               action={
                 <Button type="button" className="rounded-xl font-bold" onClick={() => setCardDialog({ open: true, card: null })}>
                   <Plus className="mr-1.5 h-4 w-4" /> Thêm thẻ đầu tiên
@@ -532,7 +569,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                           Đã trúng
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-right">
-                          Trọng số
+                          Tỷ lệ cài đặt
                         </th>
                         <th scope="col" className="px-3 py-2.5 text-right">
                           Tỷ lệ
@@ -598,26 +635,33 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                             </td>
                             <td className="px-3 py-2.5 text-right tabular-nums">{c.pulledCount.toLocaleString('vi-VN')}</td>
                             <td className="px-3 py-2.5 text-right" onClick={(e) => draft && e.stopPropagation()}>
-                              {draft ? (
+                              {draft && draft[c.id] !== undefined ? (
                                 <div>
-                                  <input
-                                    aria-label={`Trọng số của ${c.name}`}
-                                    inputMode="numeric"
-                                    value={draft[c.id] ?? ''}
-                                    onChange={(e) =>
-                                      setDraft((d) => ({ ...(d ?? {}), [c.id]: e.target.value.replace(/[^\d]/g, '') }))
-                                    }
-                                    aria-invalid={Boolean(err) || undefined}
-                                    className={cn(
-                                      'border-line focus:border-vca-500/50 focus:ring-vca-500/10 h-8 w-28 rounded-lg border bg-white px-2 text-right font-mono text-[13px] tabular-nums outline-none focus:ring-4 dark:bg-white/[0.03]',
-                                      draft[c.id] !== String(c.weight) && 'border-vca-500/60 bg-vca-50/60',
-                                      err && 'border-red-400',
-                                    )}
-                                  />
+                                  <div className="relative inline-block">
+                                    <input
+                                      aria-label={`Tỷ lệ (%) của ${c.name}`}
+                                      inputMode="decimal"
+                                      value={draft[c.id] ?? ''}
+                                      onChange={(e) =>
+                                        setDraft((d) => ({ ...(d ?? {}), [c.id]: e.target.value.replace(/[^\d.,]/g, '') }))
+                                      }
+                                      aria-invalid={Boolean(err) || undefined}
+                                      className={cn(
+                                        'border-line focus:border-vca-500/50 focus:ring-vca-500/10 h-8 w-24 rounded-lg border bg-white pr-6 pl-2 text-right font-mono text-[13px] tabular-nums outline-none focus:ring-4 dark:bg-white/[0.03]',
+                                        draftBps[c.id] !== savedBps[c.id] && 'border-vca-500/60 bg-vca-50/60',
+                                        err && 'border-red-400',
+                                      )}
+                                    />
+                                    <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[12px] text-[#7a8196]">
+                                      %
+                                    </span>
+                                  </div>
                                   {err && <div className="mt-0.5 text-[11px] font-medium text-red-500">{err}</div>}
                                 </div>
+                              ) : c.status === 'ACTIVE' ? (
+                                <span className="font-mono tabular-nums">{formatBps(savedBps[c.id] ?? 0)}</span>
                               ) : (
-                                <span className="font-mono tabular-nums">{c.weight.toLocaleString('vi-VN')}</span>
+                                <span className="text-[#9aa1b3]">Đang tắt</span>
                               )}
                             </td>
                             <td className="px-3 py-2.5 text-right tabular-nums">
@@ -660,7 +704,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                           {live.cards.filter((c) => c.drawable).length} thẻ đang quay được
                         </td>
                         <td className="text-text-main px-3 py-2.5 text-right font-mono font-semibold tabular-nums">
-                          {live.total.toLocaleString('vi-VN')}
+                          {formatBps(draft ? draftTotal : activeCards.length ? FULL_BPS : 0)}
                         </td>
                         <td className="text-text-main px-3 py-2.5 text-right font-bold tabular-nums">
                           {live.total > 0 ? '100%' : '0%'}
@@ -692,7 +736,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
                 <ShieldCheck className="h-4 w-4 text-emerald-600" /> Tỷ lệ khách hàng nhìn thấy
               </span>
             }
-            description="Đúng bằng tỷ lệ hệ thống dùng để quay, tính từ cùng một bộ trọng số. Không có tỷ lệ hiển thị riêng."
+            description="Đúng bằng tỷ lệ hệ thống dùng để quay. Không có tỷ lệ hiển thị riêng."
           >
             {shownOdds.length === 0 && (!draft || draftOdds.length === 0) ? (
               <p className="text-[13px] text-[#7a8196]">
@@ -859,6 +903,7 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
       <CardDialog
         open={cardDialog.open}
         card={cardDialog.card}
+        packCards={cards as any}
         onOpenChange={(v) => setCardDialog((s) => ({ ...s, open: v }))}
         onSubmit={saveCard}
       />
@@ -937,8 +982,8 @@ export default function AdminMysteryPackDetail({ loaderData }: Route.ComponentPr
       <ConfirmDialog
         open={blocker.state === 'blocked'}
         onOpenChange={(v) => !v && blocker.state === 'blocked' && blocker.reset()}
-        title="Rời trang khi chưa lưu trọng số?"
-        description={`${changed.length} thẻ đã đổi trọng số nhưng chưa lưu. Rời trang sẽ bỏ các thay đổi này.`}
+        title="Rời trang khi chưa lưu tỷ lệ?"
+        description={`${changed.length} thẻ đã đổi tỷ lệ nhưng chưa lưu. Rời trang sẽ bỏ các thay đổi này.`}
         confirmLabel="Bỏ thay đổi và rời trang"
         cancelLabel="Ở lại"
         onConfirm={() => {

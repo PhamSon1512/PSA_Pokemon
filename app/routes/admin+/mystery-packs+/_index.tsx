@@ -109,7 +109,7 @@ export default function AdminMysteryPacksPage({ loaderData }: Route.ComponentPro
             <Gift className="h-5 w-5" /> Túi mù
           </h1>
           <p className="text-sm text-[#7a8196]">
-            Mỗi lúc chỉ bán một đợt. Tỷ lệ khách thấy được tính từ đúng trọng số dùng để quay.
+            Mỗi lúc chỉ bán một đợt. Tỷ lệ khách thấy đúng bằng tỷ lệ dùng để quay, tổng 100%.
           </p>
         </div>
         <Button type="button" onClick={openCreate} className="rounded-xl font-bold">

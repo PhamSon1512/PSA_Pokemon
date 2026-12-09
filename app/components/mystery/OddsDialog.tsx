@@ -58,8 +58,8 @@ export function OddsDialog({
             Danh sách thẻ & tỷ lệ
           </DialogTitle>
           <DialogDescription className="mt-1.5 text-[13px] leading-relaxed text-[#5d6680]">
-            Tỷ lệ của mỗi lá = trọng số của lá đó ÷ tổng trọng số các lá còn trong túi. Lá nào hết bản sẽ rời khỏi vòng quay và tỷ
-            lệ được cập nhật ngay.
+            Tỷ lệ của mỗi lá được công khai, tổng các lá luôn bằng 100%. Lá nào hết bản sẽ rời khỏi vòng quay và tỷ lệ được cập nhật
+            ngay.
           </DialogDescription>
 
           <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Lọc theo độ hiếm">

@@ -11,7 +11,7 @@ import { walletTransactions } from './wallet';
 // so what customers see always matches what the server draws with.
 
 export const MYSTERY_PACK_STATUSES = ['DRAFT', 'ACTIVE', 'INACTIVE'] as const;
-export const MYSTERY_RARITIES = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'SECRET'] as const;
+export const MYSTERY_RARITIES = ['COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'SECRET'] as const;
 export const USER_MYSTERY_CARD_STATUSES = ['OWNED', 'IN_DELIVERY', 'DELIVERED'] as const;
 export const DELIVERY_REQUEST_STATUSES = ['PENDING', 'CONFIRMED', 'PACKING', 'SHIPPED', 'DELIVERED', 'CANCELLED'] as const;
 

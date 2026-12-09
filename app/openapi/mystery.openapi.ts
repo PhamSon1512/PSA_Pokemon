@@ -8,7 +8,7 @@ const Paging = {
   limit: z.coerce.number().int().min(1).max(200).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 };
-const RARITY = z.enum(['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'SECRET']);
+const RARITY = z.enum(['COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'SECRET']);
 const isoDate = z.string().max(40).nullable().optional();
 
 const PackBody = z.object({
@@ -40,7 +40,7 @@ const CardBody = z.object({
   imageUrl: z.string().url().max(1000).nullable().optional(),
   description: z.string().max(1000).nullable().optional(),
   estimatedValue: z.number().int().min(0).nullable().optional(),
-  weight: z.number().int().min(0).max(100_000_000),
+  weight: z.number().int().min(0).max(10_000).optional(),
   quantity: z.number().int().min(0).nullable().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
   sortOrder: z.number().int().optional(),
@@ -196,7 +196,7 @@ export const adminSetWeightsRoute = createRoute({
   tags: ['Admin Mystery'],
   request: {
     params: z.object({ id: Id }),
-    ...json(z.object({ weights: z.array(z.object({ id: Id, weight: z.number().int().min(0).max(100_000_000) })).max(500) })),
+    ...json(z.object({ weights: z.array(z.object({ id: Id, weight: z.number().int().min(0).max(10_000) })).max(500) })),
   },
   responses: ok('Pack detail'),
 });

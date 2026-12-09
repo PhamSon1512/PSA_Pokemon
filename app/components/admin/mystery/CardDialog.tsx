@@ -1,5 +1,5 @@
 import type { Rarity } from '~/lib/mystery';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm } from '@mantine/form';
 import { Loader2 } from 'lucide-react';
 import { FieldError, FieldLabel, ImageDropzone } from '~/components/admin/kit';
@@ -11,7 +11,7 @@ import { Label } from '~/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
 import { Switch } from '~/components/ui/switch';
 import { Textarea } from '~/components/ui/textarea';
-import { RARITIES, RARITY_META } from '~/lib/mystery';
+import { autoRates, formatBps, RARITIES, RARITY_META } from '~/lib/mystery';
 
 export interface CardFormValues {
   name: string;
@@ -19,7 +19,6 @@ export interface CardFormValues {
   imageUrl: string | null;
   description: string;
   estimatedValue: number | undefined;
-  weight: number | undefined;
   /** '' = unlimited */
   quantity: string;
   active: boolean;
@@ -42,6 +41,8 @@ interface CardDialogProps {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   card: EditableCard | null;
+  /** The pack's current cards, for the live rate preview. */
+  packCards?: EditableCard[];
   onSubmit: (payload: Record<string, unknown>) => Promise<void>;
 }
 
@@ -51,17 +52,15 @@ const blank: CardFormValues = {
   imageUrl: null,
   description: '',
   estimatedValue: undefined,
-  weight: 100,
   quantity: '',
   active: true,
 };
 
-export function CardDialog({ open, onOpenChange, card, onSubmit }: CardDialogProps) {
+export function CardDialog({ open, onOpenChange, card, packCards = [], onSubmit }: CardDialogProps) {
   const form = useForm<CardFormValues>({
     initialValues: blank,
     validate: {
       name: (v) => (!v.trim() ? 'Nhập tên thẻ' : null),
-      weight: (v) => (v == null || v < 0 || !Number.isInteger(v) ? 'Trọng số là số nguyên ≥ 0' : null),
       quantity: (v) => (v !== '' && (!/^\d+$/.test(v) ? 'Số lượng là số nguyên ≥ 0 hoặc để trống' : null)) || null,
     },
   });
@@ -76,7 +75,6 @@ export function CardDialog({ open, onOpenChange, card, onSubmit }: CardDialogPro
             imageUrl: card.imageUrl,
             description: card.description ?? '',
             estimatedValue: card.estimatedValue ?? undefined,
-            weight: card.weight,
             quantity: card.quantity == null ? '' : String(card.quantity),
             active: card.status === 'ACTIVE',
           }
@@ -93,7 +91,6 @@ export function CardDialog({ open, onOpenChange, card, onSubmit }: CardDialogPro
       imageUrl: v.imageUrl || null,
       description: v.description.trim() || null,
       estimatedValue: v.estimatedValue ?? null,
-      weight: v.weight,
       quantity: v.quantity === '' ? null : Number(v.quantity),
       status: v.active ? 'ACTIVE' : 'INACTIVE',
     });
@@ -101,12 +98,35 @@ export function CardDialog({ open, onOpenChange, card, onSubmit }: CardDialogPro
 
   const drawn = card?.quantity != null ? card.quantity - (card.remainingQuantity ?? card.quantity) : 0;
 
+  // Same rule the server applies after saving: by copies when every card has a count, else by rarity.
+  const preview = useMemo(() => {
+    const id = card?.id ?? '__new__';
+    const qty = /^\d+$/.test(form.values.quantity) ? Number(form.values.quantity) : null;
+    const remaining = qty == null ? null : Math.max(0, qty - drawn);
+    const others = packCards.filter((c) => c.id !== id && c.status === 'ACTIVE');
+    const self = {
+      id,
+      rarity: form.values.rarity,
+      quantity: qty,
+      remainingQuantity: remaining,
+      status: form.values.active ? 'ACTIVE' : 'INACTIVE',
+    };
+    const bps = autoRates([...others, self]);
+    const byQuantity = [...others, self]
+      .filter((c) => c.status === 'ACTIVE')
+      .every((c) => (c.remainingQuantity ?? c.quantity ?? 0) > 0);
+    return { bps: bps[id] ?? 0, byQuantity, totalCards: others.length + 1 };
+  }, [packCards, card?.id, form.values.quantity, form.values.rarity, form.values.active, drawn]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{card ? 'Sửa thẻ' : 'Thêm thẻ vào túi'}</DialogTitle>
-          <DialogDescription>Trọng số quyết định tỷ lệ: tỷ lệ = trọng số ÷ tổng trọng số các thẻ đang quay được.</DialogDescription>
+          <DialogDescription>
+            Nhập số lượng thẻ thật, hệ thống tự chia tỷ lệ xuất hiện cho cả túi (tổng luôn 100%). Bạn chỉnh lại % ở bảng Tỷ lệ của
+            túi nếu cần.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handle} className="space-y-4">
           <div>
@@ -144,20 +164,6 @@ export function CardDialog({ open, onOpenChange, card, onSubmit }: CardDialogPro
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <FieldLabel htmlFor="cd-weight" required>
-                Trọng số quay
-              </FieldLabel>
-              <Input
-                id="cd-weight"
-                type="number"
-                min={0}
-                step={1}
-                value={form.values.weight ?? ''}
-                onChange={(e) => form.setFieldValue('weight', e.target.value === '' ? undefined : Number(e.target.value))}
-              />
-              <FieldError>{form.errors.weight}</FieldError>
-            </div>
-            <div>
               <Label htmlFor="cd-qty">Số lượng thẻ thật</Label>
               <Input
                 id="cd-qty"
@@ -169,8 +175,20 @@ export function CardDialog({ open, onOpenChange, card, onSubmit }: CardDialogPro
               {form.errors.quantity ? (
                 <p className="text-destructive mt-1 text-xs">{form.errors.quantity}</p>
               ) : (
-                drawn > 0 && <p className="text-muted-foreground mt-1 text-[11px]">Đã trúng {drawn} — không đặt thấp hơn.</p>
+                drawn > 0 && <p className="text-muted-foreground mt-1 text-[11px]">Đã trúng {drawn}, không đặt thấp hơn.</p>
               )}
+            </div>
+            <div>
+              <Label>Tỷ lệ xuất hiện (dự kiến)</Label>
+              <div className="bg-muted/40 mt-1 flex h-9 items-center justify-between rounded-md border px-3" aria-live="polite">
+                <b className="tabular-nums">{form.values.active ? formatBps(preview.bps) : '0%'}</b>
+                <span className="text-muted-foreground text-[11px]">trên 100%</span>
+              </div>
+              <p className="text-muted-foreground mt-1 text-[11px]">
+                {preview.byQuantity
+                  ? `Chia theo số lượng thẻ của ${preview.totalCards} thẻ trong túi`
+                  : 'Chia theo độ hiếm (có thẻ không giới hạn số lượng)'}
+              </p>
             </div>
           </div>
           <div>

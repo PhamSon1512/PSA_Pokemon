@@ -4,8 +4,10 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { createId } from '@paralleldrive/cuid2';
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import {
+  autoRates,
   computeRates,
   findTier,
+  FULL_BPS,
   isCardDrawable,
   normalizeTiers,
   packsToDeactivate,
@@ -772,7 +774,7 @@ const toDate = (v: string | null | undefined) => (v ? new Date(v) : null);
 async function assertActivatable(db: Db, packId: string) {
   const cards = await loadCards(db, packId);
   if (!cards.some(isDrawable)) {
-    throw new ValidationError('Cần ít nhất 1 thẻ đang hoạt động với trọng số > 0 trước khi mở bán', 'VALIDATION_FAILED');
+    throw new ValidationError('Cần ít nhất 1 thẻ đang hoạt động có tỷ lệ lớn hơn 0% trước khi mở bán', 'VALIDATION_FAILED');
   }
 }
 
@@ -953,7 +955,8 @@ export interface CardInput {
   imageUrl?: string | null;
   description?: string | null;
   estimatedValue?: number | null;
-  weight: number;
+  /** Rate in basis points (10000 = 100%). Not set from the card form: the pack is re-split automatically. */
+  weight?: number;
   quantity?: number | null;
   status?: 'ACTIVE' | 'INACTIVE';
   sortOrder?: number;
@@ -964,12 +967,38 @@ function validateCard(input: Partial<CardInput>) {
   if (input.rarity !== undefined && !(MYSTERY_RARITIES as readonly string[]).includes(input.rarity)) {
     throw new ValidationError('Độ hiếm không hợp lệ', 'VALIDATION_FAILED');
   }
-  if (input.weight !== undefined && (!Number.isInteger(input.weight) || input.weight < 0 || input.weight > 100_000_000)) {
-    throw new ValidationError('Trọng số phải là số nguyên ≥ 0', 'VALIDATION_FAILED');
+  if (input.weight !== undefined && (!Number.isInteger(input.weight) || input.weight < 0 || input.weight > FULL_BPS)) {
+    throw new ValidationError('Tỷ lệ phải từ 0% đến 100%', 'VALIDATION_FAILED');
   }
   if (input.quantity != null && (!Number.isInteger(input.quantity) || input.quantity < 0)) {
     throw new ValidationError('Số lượng phải là số nguyên ≥ 0', 'VALIDATION_FAILED');
   }
+}
+
+/**
+ * Re-split the pack's rates automatically (sum = 100.00%): by copies left when every active card
+ * has a count, otherwise by rarity tier. Runs after a card is added, removed or its count/rarity/status changes.
+ */
+async function rebalancePackRates(db: Db, packId: string) {
+  const cards = await db
+    .select({
+      id: mysteryPackCards.id,
+      rarity: mysteryPackCards.rarity,
+      quantity: mysteryPackCards.quantity,
+      remainingQuantity: mysteryPackCards.remainingQuantity,
+      status: mysteryPackCards.status,
+    })
+    .from(mysteryPackCards)
+    .where(and(eq(mysteryPackCards.packId, packId), isNull(mysteryPackCards.deletedAt)));
+  const bps = autoRates(cards);
+  const now = new Date();
+  const ops = cards.map((c) =>
+    db
+      .update(mysteryPackCards)
+      .set({ weight: bps[c.id] ?? 0, updatedAt: now })
+      .where(eq(mysteryPackCards.id, c.id)),
+  );
+  if (ops.length) await db.batch(ops as any);
 }
 
 export async function adminAddCard(db: Db, packId: string, input: CardInput, actorId: string) {
@@ -985,7 +1014,7 @@ export async function adminAddCard(db: Db, packId: string, input: CardInput, act
       imageUrl: input.imageUrl || null,
       description: input.description?.trim() || null,
       estimatedValue: input.estimatedValue ?? null,
-      weight: input.weight,
+      weight: 0,
       quantity: input.quantity ?? null,
       remainingQuantity: input.quantity ?? null,
       status: input.status ?? 'ACTIVE',
@@ -993,12 +1022,13 @@ export async function adminAddCard(db: Db, packId: string, input: CardInput, act
       createdAt: new Date(),
     })
     .returning();
+  await rebalancePackRates(db, packId);
   await recordAuditLog(db, {
     actorId,
     action: 'mystery.card_added',
     resource: 'mystery_packs',
     resourceId: packId,
-    summary: `Thêm thẻ "${created.name}" (trọng số ${created.weight})`,
+    summary: `Thêm thẻ "${created.name}" (${created.quantity ?? 'không giới hạn'} thẻ), tự chia lại tỷ lệ`,
   });
   return created;
 }
@@ -1017,7 +1047,7 @@ export async function adminUpdateCard(db: Db, packId: string, cardId: string, in
   validateCard(input);
   const card = await getCard(db, packId, cardId);
   const patch: Record<string, unknown> = { updatedAt: new Date() };
-  for (const k of ['rarity', 'weight', 'status', 'sortOrder', 'estimatedValue'] as const) {
+  for (const k of ['rarity', 'status', 'sortOrder', 'estimatedValue'] as const) {
     if (input[k] !== undefined) patch[k] = input[k];
   }
   if (input.name !== undefined) patch.name = input.name.trim();
@@ -1037,6 +1067,8 @@ export async function adminUpdateCard(db: Db, packId: string, cardId: string, in
     }
   }
   const [updated] = await db.update(mysteryPackCards).set(patch).where(eq(mysteryPackCards.id, cardId)).returning();
+  const oddsInputsChanged = updated.rarity !== card.rarity || updated.quantity !== card.quantity || updated.status !== card.status;
+  if (oddsInputsChanged) await rebalancePackRates(db, packId);
   await recordAuditLog(db, {
     actorId,
     action: 'mystery.card_updated',
@@ -1055,6 +1087,7 @@ export async function adminUpdateCard(db: Db, packId: string, cardId: string, in
 export async function adminDeleteCard(db: Db, packId: string, cardId: string, actorId: string) {
   const card = await getCard(db, packId, cardId);
   await db.update(mysteryPackCards).set({ deletedAt: new Date(), status: 'INACTIVE' }).where(eq(mysteryPackCards.id, cardId));
+  await rebalancePackRates(db, packId);
   await recordAuditLog(db, {
     actorId,
     action: 'mystery.card_deleted',
@@ -1065,10 +1098,25 @@ export async function adminDeleteCard(db: Db, packId: string, cardId: string, ac
   return { success: true };
 }
 
-/** Bulk-save weights (e.g. after using the suggestion tool). One batch, one audit entry. */
+/**
+ * Save the pack's rates set by the admin (basis points, 10000 = 100%). Every active card must be
+ * given a rate and the rates must add up to exactly 100.00%. One batch, one audit entry.
+ */
 export async function adminSetWeights(db: Db, packId: string, weights: { id: string; weight: number }[], actorId: string) {
   await adminGetPack(db, packId);
   for (const w of weights) validateCard({ weight: w.weight });
+  const active = await db
+    .select({ id: mysteryPackCards.id })
+    .from(mysteryPackCards)
+    .where(and(eq(mysteryPackCards.packId, packId), isNull(mysteryPackCards.deletedAt), eq(mysteryPackCards.status, 'ACTIVE')));
+  const given = new Map(weights.map((w) => [w.id, w.weight]));
+  if (active.some((c) => !given.has(c.id)) || weights.some((w) => !active.some((c) => c.id === w.id))) {
+    throw new ValidationError('Danh sách thẻ đã thay đổi. Vui lòng tải lại trang rồi nhập lại tỷ lệ.', 'VALIDATION_FAILED');
+  }
+  const total = weights.reduce((sum, w) => sum + w.weight, 0);
+  if (total !== FULL_BPS) {
+    throw new ValidationError(`Tổng tỷ lệ phải đúng 100% (hiện ${(total / 100).toFixed(2)}%)`, 'VALIDATION_FAILED');
+  }
   const now = new Date();
   if (weights.length) {
     await db.batch(
@@ -1085,7 +1133,7 @@ export async function adminSetWeights(db: Db, packId: string, weights: { id: str
     action: 'mystery.weights_updated',
     resource: 'mystery_packs',
     resourceId: packId,
-    summary: `Cập nhật trọng số ${weights.length} thẻ`,
+    summary: `Cập nhật tỷ lệ ${weights.length} thẻ (tổng 100%)`,
     metadata: { weights },
   });
   return adminGetPack(db, packId);

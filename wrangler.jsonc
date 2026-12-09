@@ -11,13 +11,19 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "STORAGE",
+      "bucket_name": "psa-pokemon"
+    }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1
   },
   "vars": {
     "ENVIRONMENT": "production",
-    "R2_PUBLIC_URL": "https://pub-d6d8fdb3e42349a8aaa28b4a9d79337c.r2.dev"
+    "R2_PUBLIC_URL": "https://pub-87994cff0fb1475ab3a3703a785a7862.r2.dev"
   },
   "compatibility_flags": [
     "nodejs_compat"

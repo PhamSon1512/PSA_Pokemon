@@ -1,15 +1,17 @@
 import type { StatusTone } from '~/components/ui/status-badge';
 
-export const RARITIES = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'SECRET'] as const;
+/** Rarity tiers, rarest first (the order the odds are shown in). Codes are stored in the DB. */
+export const RARITIES = ['SECRET', 'LEGENDARY', 'EPIC', 'RARE', 'COMMON'] as const;
 export type Rarity = (typeof RARITIES)[number];
 
 export const RARITY_META: Record<string, { label: string; color: string }> = {
-  COMMON: { label: 'Thường', color: '#98a2b3' },
-  UNCOMMON: { label: 'Khá hiếm', color: '#2f9e6e' },
-  RARE: { label: 'Hiếm', color: '#3b74d6' },
-  EPIC: { label: 'Sử thi', color: '#8b5cd6' },
-  LEGENDARY: { label: 'Huyền thoại', color: '#d4a03c' },
-  SECRET: { label: 'Bí mật', color: '#d42735' },
+  SECRET: { label: 'Mythic', color: '#e5484d' },
+  LEGENDARY: { label: 'Legendary', color: '#d4a03c' },
+  EPIC: { label: 'Epic', color: '#8b5cd6' },
+  RARE: { label: 'Rare', color: '#3b82f6' },
+  COMMON: { label: 'Common', color: '#98a2b3' },
+  // Legacy code, folded into Common by migration 20261211090000.
+  UNCOMMON: { label: 'Common', color: '#98a2b3' },
 };
 
 export const PACK_STATUS_META: Record<string, { label: string; tone: StatusTone }> = {
@@ -41,16 +43,18 @@ export function formatRate(pct: number) {
 
 export const formatBps = (bps: number) => formatRate(bps / 100);
 
-// ─── Rate suggestion (client-side preview; saved as integer weights) ──────────
+// ─── Rates: admins work in %, stored as integer basis points (10000 = 100%) ───
 
-/** Default share of each rarity tier, split equally among the cards of that tier. */
+/** Total every pack's rates must add up to: 100.00%. */
+export const FULL_BPS = 10000;
+
+/** Default share (%) of each rarity tier, split equally among the cards of that tier. */
 export const RARITY_TIER_SHARE: Record<Rarity, number> = {
-  COMMON: 55,
-  UNCOMMON: 25,
-  RARE: 12,
-  EPIC: 5,
-  LEGENDARY: 2.5,
-  SECRET: 0.5,
+  COMMON: 60,
+  RARE: 25,
+  EPIC: 10,
+  LEGENDARY: 4,
+  SECRET: 1,
 };
 
 interface SuggestCard {
@@ -62,25 +66,62 @@ interface SuggestCard {
 }
 
 /**
- * by-quantity: weight = remaining physical copies → odds equal the real share of copies left in the pack.
- * by-rarity:   tier share split evenly among that tier's cards, scaled to integer weights (base 1,000,000).
+ * Scale raw shares to whole basis points that add up to exactly 10000 (largest remainder),
+ * so the saved rates always total 100.00%.
  */
-export function suggestWeights(cards: SuggestCard[], mode: 'quantity' | 'rarity'): Record<string, number> {
-  const active = cards.filter((c) => c.status === 'ACTIVE');
-  const out: Record<string, number> = {};
-  if (mode === 'quantity') {
-    for (const c of active) out[c.id] = Math.max(0, c.remainingQuantity ?? c.quantity ?? 0);
-    return out;
-  }
-  const tiers = new Map<string, SuggestCard[]>();
-  for (const c of active) tiers.set(c.rarity, [...(tiers.get(c.rarity) ?? []), c]);
-  const presentShare = [...tiers.keys()].reduce((s, r) => s + (RARITY_TIER_SHARE[r as Rarity] ?? 0), 0) || 1;
-  for (const [rarity, list] of tiers) {
-    const tierShare = (RARITY_TIER_SHARE[rarity as Rarity] ?? 0) / presentShare;
-    for (const c of list) out[c.id] = Math.max(1, Math.round((tierShare / list.length) * 1_000_000));
+export function sharesToBps(shares: Record<string, number>): Record<string, number> {
+  const ids = Object.keys(shares);
+  const sum = ids.reduce((s, id) => s + Math.max(0, shares[id]), 0);
+  if (!ids.length || sum <= 0) return Object.fromEntries(ids.map((id) => [id, 0]));
+  const exact = ids.map((id) => ({ id, v: (Math.max(0, shares[id]) / sum) * FULL_BPS }));
+  const out: Record<string, number> = Object.fromEntries(exact.map((e) => [e.id, Math.floor(e.v)]));
+  let left = FULL_BPS - exact.reduce((s, e) => s + Math.floor(e.v), 0);
+  for (const e of [...exact].sort((a, b) => b.v - Math.floor(b.v) - (a.v - Math.floor(a.v)))) {
+    if (left <= 0) break;
+    out[e.id] += 1;
+    left -= 1;
   }
   return out;
 }
+
+/**
+ * Suggested rates in basis points (sum = 10000) for the pack's active cards.
+ * by-quantity: share of physical copies left → "10 of 100 cards = 10%".
+ * by-rarity:   tier share (RARITY_TIER_SHARE) split evenly among that tier's cards.
+ */
+export function suggestRates(cards: SuggestCard[], mode: 'quantity' | 'rarity'): Record<string, number> {
+  const active = cards.filter((c) => c.status === 'ACTIVE');
+  const shares: Record<string, number> = {};
+  if (mode === 'quantity') {
+    for (const c of active) shares[c.id] = Math.max(0, c.remainingQuantity ?? c.quantity ?? 0);
+    return sharesToBps(shares);
+  }
+  const tiers = new Map<string, SuggestCard[]>();
+  for (const c of active) tiers.set(c.rarity, [...(tiers.get(c.rarity) ?? []), c]);
+  for (const [rarity, list] of tiers) {
+    const tierShare = RARITY_TIER_SHARE[rarity as Rarity] ?? RARITY_TIER_SHARE.COMMON;
+    for (const c of list) shares[c.id] = tierShare / list.length;
+  }
+  return sharesToBps(shares);
+}
+
+/** Automatic rates after a card is added/changed: by copies when every card has a count, else by rarity. */
+export function autoRates(cards: SuggestCard[]): Record<string, number> {
+  const active = cards.filter((c) => c.status === 'ACTIVE');
+  const allCounted = active.length > 0 && active.every((c) => (c.remainingQuantity ?? c.quantity ?? 0) > 0);
+  return suggestRates(cards, allCounted ? 'quantity' : 'rarity');
+}
+
+/** Parse an admin's "12,5" / "12.50" into basis points; null when not a valid 0–100 % value. */
+export function parsePctToBps(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  if (!/^\d{1,3}(\.\d{0,2})?$/.test(t)) return null;
+  const bps = Math.round(Number(t) * 100);
+  return bps >= 0 && bps <= FULL_BPS ? bps : null;
+}
+
+/** 1234 → "12,34" (input value for the % field). */
+export const bpsToPctText = (bps: number) => (bps / 100).toFixed(2).replace('.', ',');
 
 // ─── Odds (single source of truth for draw AND display) ───────────────────────
 

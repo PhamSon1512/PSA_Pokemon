@@ -270,3 +270,13 @@ export async function getOptionalUserId(request: Request, context: AppLoadContex
     return null;
   }
 }
+
+/**
+ * True when the browser still holds a usable session: a valid access token, or a refresh
+ * cookie the next request can rotate. The auth cookies are HttpOnly, so the client asks the
+ * server instead of reading document.cookie. No DB read.
+ */
+export async function hasSession(request: Request, context: AppLoadContext): Promise<boolean> {
+  if (await getOptionalUserId(request, context)) return true;
+  return !!parseCookie(request.headers.get('Cookie'), REFRESH_TOKEN_COOKIE);
+}
