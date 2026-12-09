@@ -8,6 +8,7 @@ import { AuthShell } from '~/components/auth/AuthShell';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
+import { rememberPendingVerification } from '~/lib/verify-email';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -59,12 +60,19 @@ export default function RegisterPage() {
       if (submitting) return;
       setSubmitting(true);
       try {
-        await xior.post('/api/auth/register', {
-          email: values.email.trim().toLowerCase(),
+        const email = values.email.trim().toLowerCase();
+        const res = await xior.post('/api/auth/register', {
+          email,
           password: values.password,
           name: values.name.trim(),
           phone: values.phone,
         });
+        if (res.data?.verificationRequired) {
+          // Step 2: the code VCA just mailed. Email travels in sessionStorage, never in the URL.
+          rememberPendingVerification(email, Number(res.data.retryAfter) || 60);
+          navigate('/xac-thuc-email');
+          return;
+        }
         toast.success('Tạo tài khoản thành công. Đăng nhập để bắt đầu nhé!');
         navigate('/login');
       } catch (err: any) {

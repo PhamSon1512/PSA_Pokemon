@@ -31,6 +31,8 @@ export const users = table(
       .notNull()
       .default('ACTIVE'),
     lockedAt: integer('locked_at', { mode: 'timestamp' }),
+    // Null until the 6-digit code mailed at sign-up is entered. Accounts older than the feature are set verified.
+    emailVerifiedAt: integer('email_verified_at', { mode: 'timestamp' }),
     // VCA wallet (VND). Mutate only inside db.batch(); DB trigger aborts if it goes negative.
     walletBalance: integer('wallet_balance').notNull().default(0),
     // LOGIC-18: stores SHA-256(refreshJWT), NOT the plain JWT.
@@ -54,3 +56,14 @@ export const users = table(
       .where(sql`${t.deletedAt} IS NULL`),
   ],
 );
+
+/** One live sign-up code per user (SHA-256 only); a resend replaces the row. */
+export const emailVerificationCodes = table('email_verification_codes', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull(),
+  expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  sentAt: integer('sent_at', { mode: 'timestamp' }).notNull(),
+});

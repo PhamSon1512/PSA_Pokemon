@@ -15,5 +15,15 @@ interface ImportMeta {
 declare namespace Cloudflare {
   interface Env {
     JWT_SECRET: string;
+    /** Gmail address that sends mail (secret or var). Mail is off until both are set. */
+    GMAIL_SENDER?: string;
+    /** 16-character Google app password for GMAIL_SENDER (secret). */
+    GMAIL_APP_PASSWORD?: string;
+    /** Where admin alerts go (top-ups, delivery requests). */
+    ADMIN_NOTIFY_EMAIL?: string;
+    /** Public site origin used for links and the logo in mail, e.g. https://vcatcg.com */
+    SITE_URL?: string;
+    /** Local only: "1" prints mail to the console instead of sending it. */
+    MAIL_DEV_LOG?: string;
   }
 }

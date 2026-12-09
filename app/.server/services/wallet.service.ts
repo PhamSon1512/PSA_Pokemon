@@ -240,7 +240,14 @@ export async function getMyTopup(db: Db, userId: string, id: string) {
 }
 
 /** Customer says "I have transferred" → queue for admin verification. */
-export async function confirmTopupTransferred(db: Db, userId: string, id: string, proofUrl?: string | null) {
+export async function confirmTopupTransferred(
+  db: Db,
+  userId: string,
+  id: string,
+  proofUrl?: string | null,
+  /** Runs once, only when this call moved the top-up to AWAITING_VERIFY (not on a repeat click). */
+  onConfirmed?: (topup: typeof walletTopups.$inferSelect) => void,
+) {
   const topup = await getOwnTopup(db, userId, id);
   if (topup.status === 'AWAITING_VERIFY') return topup;
   if (topup.status !== 'PENDING')
@@ -251,6 +258,7 @@ export async function confirmTopupTransferred(db: Db, userId: string, id: string
     .set({ status: 'AWAITING_VERIFY', customerConfirmedAt: now, proofUrl: proofUrl || topup.proofUrl, updatedAt: now })
     .where(and(eq(walletTopups.id, id), eq(walletTopups.status, 'PENDING')))
     .returning();
+  if (updated) onConfirmed?.(updated);
   return updated ?? topup;
 }
 

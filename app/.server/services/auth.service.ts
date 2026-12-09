@@ -1,8 +1,8 @@
 import type { DrizzleDb } from '../db';
 import type { AuthTokens, SafeUser } from '../types';
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { users } from '~/models';
-import { AuthenticationError, ConflictError, NotFoundError, ValidationError } from '../errors';
+import { AuthenticationError, AuthorizationError, ConflictError, NotFoundError, ValidationError } from '../errors';
 import { signJwt, verifyJwt } from '../jwt';
 import { comparePassword, hashPassword, timingSafeEqual } from '../password';
 import { toSafeUser } from './_user-mapper';
@@ -37,6 +37,17 @@ async function persistRefreshToken(db: DrizzleDb, userId: string, refreshToken: 
   await db.update(users).set({ refreshToken, updatedAt: new Date() }).where(eq(users.id, userId));
 }
 
+/** Fresh access + refresh pair for a user (refresh hash stored), e.g. right after email verification. */
+export async function issueSessionFor(
+  db: DrizzleDb,
+  user: { id: string; email: string; role: string | null },
+  jwtSecret: string,
+): Promise<AuthTokens> {
+  const tokens = await issueTokens(buildJwtPayload(user), jwtSecret);
+  await persistRefreshToken(db, user.id, tokens.refreshToken);
+  return tokens;
+}
+
 // ─── Service functions ───────────────────────────────────────────────────────
 
 /**
@@ -51,7 +62,8 @@ export async function login(
   const [user] = await db
     .select()
     .from(users)
-    .where(or(eq(users.email, email.toLowerCase().trim()), eq(users.phone, email.trim())))
+    // Retired (deleted) rows can share the email/phone with the live account: never pick them.
+    .where(and(or(eq(users.email, email.toLowerCase().trim()), eq(users.phone, email.trim())), isNull(users.deletedAt)))
     .limit(1);
 
   // Always run comparePassword regardless of user existence — prevents timing attack.
@@ -62,6 +74,14 @@ export async function login(
   }
   if (user.deletedAt || user.status === 'LOCKED') {
     throw new AuthenticationError('Tài khoản đã bị khóa hoặc vô hiệu hóa', 'UNAUTHORIZED');
+  }
+  // Only after the password matched: a wrong password never reveals whether the account is verified.
+  if (!user.emailVerifiedAt) {
+    throw new AuthorizationError('Tài khoản chưa xác thực email. Nhập mã 6 số VCA vừa gửi để kích hoạt', 'EMAIL_NOT_VERIFIED', {
+      email: user.email,
+      name: user.name,
+      userId: user.id,
+    });
   }
 
   const tokens = await issueTokens(buildJwtPayload(user), jwtSecret);
@@ -87,38 +107,47 @@ export async function register(
     detailedAddress?: string | null;
     addressType?: string | null;
   },
+  /** When true the account stays inactive until the mailed code is entered (mail must be configured). */
+  opts: { requireEmailVerification?: boolean } = {},
 ): Promise<{ token: string; user: SafeUser }> {
   if (input.password.length < 8) {
     throw new ValidationError('Mật khẩu phải có ít nhất 8 ký tự', 'VALIDATION_FAILED');
   }
 
-  // Only block if a non-deleted user already has this email
-  // Only block if a non-deleted user already has this email OR phone
-  const [existing] = await db
-    .select()
+  const email = input.email.toLowerCase().trim();
+  const phone = input.phone.trim();
+  const clashes = await db
+    .select({ id: users.id, email: users.email, phone: users.phone, verifiedAt: users.emailVerifiedAt })
     .from(users)
-    .where(and(or(eq(users.email, input.email.toLowerCase().trim()), eq(users.phone, input.phone.trim())), isNull(users.deletedAt)))
-    .limit(1);
+    .where(and(or(eq(users.email, email), eq(users.phone, phone)), isNull(users.deletedAt)));
 
-  if (existing) {
-    if (existing.email === input.email.toLowerCase().trim()) throw new ConflictError('Email này đã được đăng ký', 'CONFLICT');
-    if (existing.phone === input.phone.trim()) throw new ConflictError('Số điện thoại này đã được đăng ký', 'CONFLICT');
+  // A verified account owns its email/phone. A sign-up never confirmed by code does not: it is
+  // retired so the person (or the real owner of the address) can register again.
+  for (const c of clashes) {
+    if (!c.verifiedAt) continue;
+    if (c.email === email) throw new ConflictError('Email này đã được đăng ký', 'CONFLICT');
+    if (c.phone === phone) throw new ConflictError('Số điện thoại này đã được đăng ký', 'CONFLICT');
+  }
+  const stale = clashes.filter((c) => !c.verifiedAt).map((c) => c.id);
+  if (stale.length) {
+    await db.update(users).set({ deletedAt: new Date(), refreshToken: null }).where(inArray(users.id, stale));
   }
 
   const hashedPassword = await hashPassword(input.password);
   const [user] = await db
     .insert(users)
     .values({
-      email: input.email.toLowerCase().trim(),
+      email,
       password: hashedPassword,
       name: input.name,
-      phone: input.phone.trim(),
+      phone,
       provinceId: input.provinceId ?? null,
       districtId: input.districtId ?? null,
       wardId: input.wardId ?? null,
       detailedAddress: input.detailedAddress ?? null,
       addressType: input.addressType ?? null,
       role: 'user',
+      emailVerifiedAt: opts.requireEmailVerification ? null : new Date(),
     })
     .returning();
 

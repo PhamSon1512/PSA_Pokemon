@@ -2,6 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { createMiddleware } from 'hono/factory';
+import { z } from 'zod';
 import { effectiveRole, isAdminRole } from '~/lib/roles';
 import {
   auditLogs,
@@ -182,12 +183,21 @@ import { getFeatures } from './features';
 import { requireAuthSession, requireSuperadmin } from './guard';
 import { verifyImage } from './image-sniff';
 import { verifyJwt } from './jwt';
+import { adminEmail, mailEnabled, mailOrigin, sendMail } from './mail';
+import { deliveryAdminMail, topupAdminMail, verificationCodeMail } from './mail-templates';
 import { enforce, ensurePolicies, normaliseResource } from './rbac';
 import { listAuditLogs, recordAuditLog } from './services/audit-log.service';
 import { changeMyPassword, login, refreshAccessToken, register, updateMyProfile } from './services/auth.service';
 import { createBadge, deleteBadge, getBadgeById, listBadges, updateBadge } from './services/badge.service';
 import { createCard, deleteCard, getCardByCertNumber, listAdminCards, searchCards, updateCard } from './services/card.service';
 import { createCategory, deleteCategory, getCategoryById, listCategories, updateCategory } from './services/category.service';
+import {
+  CODE_TTL_MINUTES,
+  findUnverifiedUser,
+  issueVerificationCode,
+  RESEND_COOLDOWN_SECONDS,
+  verifyEmailCode,
+} from './services/email-verification.service';
 import { createFeaturedItem, deleteFeaturedItem, listFeaturedItems, reorderFeaturedItems } from './services/featured-item.service';
 import {
   cancelGradingSubmission,
@@ -339,6 +349,33 @@ function toErrorResponse(err: any): { status: number; body: { error: string; cod
   };
 }
 
+/** Name / email / phone of the account, for admin alert mails. */
+async function customerOf(db: any, userId: string) {
+  const [u] = await db
+    .select({ name: schema.users.name, email: schema.users.email, phone: schema.users.phone })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .limit(1);
+  return u ?? { name: 'Không rõ', email: '', phone: '' };
+}
+
+/** Mail a fresh sign-up code unless one went out under a minute ago. Returns seconds until the next resend. */
+async function sendSignupCode(
+  c: { env: CloudflareBindings; req: { url: string } },
+  db: any,
+  user: { id: string; email: string; name: string },
+): Promise<number> {
+  const { code, retryAfter } = await issueVerificationCode(db, user.id);
+  if (code) {
+    await sendMail(
+      c.env,
+      user.email,
+      verificationCodeMail({ origin: mailOrigin(c.env, c.req.url), name: user.name, code, minutes: CODE_TTL_MINUTES }),
+    );
+  }
+  return retryAfter;
+}
+
 api.onError((err, c) => {
   console.error('HONO ERROR:', err);
   const { status, body } = toErrorResponse(err);
@@ -460,6 +497,8 @@ api.use('/auth/login', async (c, next) => {
   return next();
 });
 api.use('/auth/register', createAuthRateLimit('register'));
+api.use('/auth/verify-email', createAuthRateLimit('verify-email'));
+api.use('/auth/resend-code', createAuthRateLimit('resend-code'));
 api.use('/auth/refresh', createAuthRateLimit('refresh'));
 api.use('/admin/*', requireApiAccess);
 // Every successful admin write through the API leaves an audit entry (payment accounts, order payment,
@@ -564,7 +603,16 @@ api.openapi(authLoginRoute, async (c) => {
   const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   try {
     const jwtSecret = c.env.JWT_SECRET;
-    const result = await login(db, jwtSecret, email, password);
+    let result;
+    try {
+      result = await login(db, jwtSecret, email, password);
+    } catch (err: any) {
+      // Right password, email not confirmed yet: send a code now so the verify screen is ready to use.
+      if (err?.code !== 'EMAIL_NOT_VERIFIED') throw err;
+      const u = err.context as { userId: string; email: string; name: string };
+      const retryAfter = await sendSignupCode(c, db, { id: u.userId, email: u.email, name: u.name });
+      return c.json({ error: String(err.message), code: 'EMAIL_NOT_VERIFIED', email: u.email, retryAfter }, 403);
+    }
 
     const { buildAuthCookies } = await import('./session');
     const cookies = buildAuthCookies(result.token, result.refreshToken);
@@ -594,14 +642,52 @@ api.post('/auth/refresh', async (c) => {
   }
 });
 
+// ─── Email verification (6-digit code mailed at sign-up) ─────────────────────
+const emailOnly = z.object({ email: z.string().trim().email().max(120) });
+const verifyBody = emailOnly.extend({ code: z.string().trim().min(1).max(12) });
+
+api.post('/auth/verify-email', async (c) => {
+  const parsed = verifyBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Nhập email và mã 6 số', code: 'VALIDATION_FAILED' }, 400);
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  try {
+    const result = await verifyEmailCode(db as any, c.env.JWT_SECRET, parsed.data.email, parsed.data.code);
+    const { buildAuthCookies } = await import('./session');
+    buildAuthCookies(result.token, result.refreshToken).forEach((cookieStr) => c.header('Set-Cookie', cookieStr, { append: true }));
+    return c.json({ user: result.user }, 200);
+  } catch (err: any) {
+    const { status, body } = toErrorResponse(err);
+    return c.json(body, status as 400);
+  }
+});
+
+// Same answer whether or not the email has a pending account: the endpoint can't be used to probe accounts.
+api.post('/auth/resend-code', async (c) => {
+  const parsed = emailOnly.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Email không hợp lệ', code: 'VALIDATION_FAILED' }, 400);
+  if (!mailEnabled(c.env)) return c.json({ error: 'Hệ thống chưa bật gửi email', code: 'MAIL_DISABLED' }, 503);
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const user = await findUnverifiedUser(db as any, parsed.data.email);
+  const retryAfter = user ? await sendSignupCode(c, db, user) : RESEND_COOLDOWN_SECONDS;
+  return c.json({ ok: true as const, retryAfter }, 200);
+});
+
 api.openapi(authRegisterRoute, async (c) => {
   const input = c.req.valid('json');
   const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const jwtSecret = c.env.JWT_SECRET;
 
   try {
-    const result = await register(db, jwtSecret, input);
-    return c.json(result.user, 201);
+    // No mail configured → nobody could receive a code, so the account is active at once (as before).
+    const requireEmailVerification = mailEnabled(c.env);
+    const result = await register(db, jwtSecret, input, { requireEmailVerification });
+    if (!requireEmailVerification) return c.json({ ...result.user, verificationRequired: false }, 201);
+    const retryAfter = await sendSignupCode(c, db, {
+      id: result.user.id,
+      email: result.user.email,
+      name: (input as { name: string }).name,
+    });
+    return c.json({ ...result.user, verificationRequired: true, retryAfter }, 201);
   } catch (err: any) {
     console.error('REGISTER ERROR:', err);
     // toErrorResponse hides internal (D1/SQL) messages on 5xx; validation messages still reach the user.
@@ -1340,7 +1426,29 @@ api.openapi(getMyTopupRoute, async (c) => {
 api.openapi(confirmTopupRoute, async (c) => {
   const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
   const { proofUrl } = c.req.valid('json');
-  return c.json((await confirmTopupTransferred(db, c.get('userId'), c.req.valid('param').id, proofUrl)) as any, 200);
+  const userId = c.get('userId');
+  const result = await confirmTopupTransferred(db, userId, c.req.valid('param').id, proofUrl, (t) => {
+    if (!mailEnabled(c.env)) return;
+    // After the response: the customer never waits on SMTP.
+    c.executionCtx.waitUntil(
+      customerOf(db, userId).then((customer) =>
+        sendMail(
+          c.env,
+          adminEmail(c.env),
+          topupAdminMail({
+            origin: mailOrigin(c.env, c.req.url),
+            code: t.code,
+            amount: t.amount,
+            transferContent: t.transferContent,
+            customer,
+            note: t.customerNote,
+            hasProof: Boolean(t.proofUrl),
+          }),
+        ),
+      ),
+    );
+  });
+  return c.json(result as any, 200);
 });
 
 api.openapi(cancelTopupRoute, async (c) => {
@@ -1419,7 +1527,33 @@ api.openapi(listMyDeliveriesRoute, async (c) => {
 
 api.openapi(createDeliveryRoute, async (c) => {
   const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
-  return c.json((await mystery.createDeliveryRequest(db, c.get('userId'), c.req.valid('json'))) as any, 201);
+  const input = c.req.valid('json');
+  const userId = c.get('userId');
+  const created = await mystery.createDeliveryRequest(db, userId, input);
+  if (mailEnabled(c.env)) {
+    c.executionCtx.waitUntil(
+      customerOf(db, userId).then((customer) =>
+        sendMail(
+          c.env,
+          adminEmail(c.env),
+          deliveryAdminMail({
+            origin: mailOrigin(c.env, c.req.url),
+            requestNo: created.requestNo,
+            cardCount: created.cardCount,
+            shippingFee: created.shippingFee,
+            customer,
+            recipient: {
+              name: input.recipientName,
+              phone: input.recipientPhone,
+              address: [input.address, input.ward, input.district, input.province].filter(Boolean).join(', '),
+            },
+            note: input.customerNote,
+          }),
+        ),
+      ),
+    );
+  }
+  return c.json(created as any, 201);
 });
 
 api.openapi(cancelMyDeliveryRoute, async (c) => {

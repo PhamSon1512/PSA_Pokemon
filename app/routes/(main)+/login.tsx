@@ -12,6 +12,7 @@ import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { isAdminRole } from '~/lib/roles';
 import { login, logout, restoreFromStorage, store } from '~/lib/store';
+import { rememberPendingVerification } from '~/lib/verify-email';
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   return { signedIn: await hasSession(request, context) };
@@ -82,6 +83,13 @@ export default function LoginPage({ loaderData }: Route.ComponentProps) {
       navigate(target, { replace: true });
     } catch (err: any) {
       const data = err?.response?.data;
+      // Right password, email not confirmed: a fresh code is already on its way.
+      if (data?.code === 'EMAIL_NOT_VERIFIED' && data?.email) {
+        rememberPendingVerification(data.email, Number(data.retryAfter) || 60);
+        toast.info('Tài khoản chưa xác thực email. Nhập mã 6 số VCA vừa gửi nhé');
+        navigate('/xac-thuc-email');
+        return;
+      }
       const msg =
         data?.error?.message ||
         (typeof data?.error === 'string' ? data.error : null) ||

@@ -8,7 +8,18 @@ import { sql } from 'drizzle-orm';
  * Backed by the `batch_guards` table + trigger (migration 20261210180000).
  */
 export function batchGuard(db: DrizzleD1Database<any>, code: string, expected: SQL) {
-  return db.run(sql`INSERT INTO batch_guards (code) SELECT ${code} WHERE NOT EXISTS (${expected})`);
+  const raw = db.run(sql`INSERT INTO batch_guards (code) SELECT ${code} WHERE NOT EXISTS (${expected})`) as any;
+  // drizzle's D1 batch() binds parameters on `_prepare().stmt`, but a db.run() query has no stmt
+  // ("Cannot read properties of undefined (reading 'bind')"): every guard with a parameter crashed
+  // the whole batch. Hand batch() a prepared D1 statement instead.
+  const query = raw.getQuery();
+  const client = (db as any).$client;
+  raw._prepare = () => ({
+    getQuery: () => query,
+    stmt: client.prepare(query.sql),
+    mapResult: (result: unknown) => result,
+  });
+  return raw;
 }
 
 /** True if a D1 error came from batchGuard with this code. */

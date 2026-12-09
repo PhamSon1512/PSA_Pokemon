@@ -23,7 +23,9 @@
   },
   "vars": {
     "ENVIRONMENT": "production",
-    "R2_PUBLIC_URL": "https://pub-87994cff0fb1475ab3a3703a785a7862.r2.dev"
+    "R2_PUBLIC_URL": "https://pub-87994cff0fb1475ab3a3703a785a7862.r2.dev",
+    // Admin alerts (new top-up transfer, new delivery request). GMAIL_SENDER / GMAIL_APP_PASSWORD are secrets.
+    "ADMIN_NOTIFY_EMAIL": "vcatcg@gmail.com"
   },
   "compatibility_flags": [
     "nodejs_compat"
