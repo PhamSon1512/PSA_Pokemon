@@ -211,7 +211,7 @@ export default function MysteryHomePage({ loaderData }: Route.ComponentProps) {
   return (
     <div className="text-vca-950 dark:bg-vca-950 bg-[#f6f4ef]">
       {/* ── HERO: fits one screen at 100% zoom on a 1080p display ─────────── */}
-      <section className="bg-vca-950 relative isolate overflow-hidden text-white">
+      <section className="bg-vca-950 relative isolate overflow-clip text-white">
         {content.heroImageUrl && (
           <img src={content.heroImageUrl} alt="" aria-hidden className="absolute inset-0 -z-20 h-full w-full object-cover" />
         )}

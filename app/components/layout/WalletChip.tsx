@@ -12,14 +12,6 @@ export function notifyWalletChanged() {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(WALLET_CHANGED_EVENT));
 }
 
-/** Compact header amount: full digits below 10 million, then "12,5 tr ₫" / "1,2 tỷ ₫". */
-function shortVnd(n: number) {
-  if (n < 10_000_000) return formatVnd(n);
-  const fmt = (v: number) => v.toLocaleString('vi-VN', { maximumFractionDigits: v >= 100 ? 0 : 1 });
-  if (n >= 1_000_000_000) return `${fmt(n / 1_000_000_000)} tỷ ₫`;
-  return `${fmt(n / 1_000_000)} tr ₫`;
-}
-
 /**
  * Header balance + quick top-up. The balance is fetched on mount, after each navigation, when the
  * tab regains focus and on WALLET_CHANGED_EVENT, so it never stays stale after a pull or a top-up.
@@ -54,39 +46,54 @@ export function WalletChip() {
   }, [load]);
 
   const full = balance == null ? '' : formatVnd(balance);
-  const label = failed && balance == null ? 'Ví VCA' : balance == null ? null : shortVnd(balance);
 
+  // One capsule in the site's navy + gold: balance (full amount, never abbreviated) and the top-up action.
   return (
-    <div
-      className={cn(
-        'border-line flex h-10 items-stretch overflow-hidden rounded-xl border bg-white shadow-[0_1px_0_rgba(13,33,73,0.04)] dark:border-white/10 dark:bg-white/[0.03]',
-      )}
-    >
-      <AppTooltip content={full ? `Số dư ví: ${full}` : 'Ví VCA'} side="bottom">
+    <div className="border-gold-300/60 flex h-11 items-center gap-1 rounded-full border bg-gradient-to-b from-white to-[#fbf6ea] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_8px_18px_-12px_rgba(13,33,73,0.45)] dark:border-white/10 dark:from-white/[0.07] dark:to-white/[0.02] dark:shadow-none">
+      <AppTooltip content="Xem ví và lịch sử giao dịch" side="bottom">
         <Link
           to="/account/wallet"
           aria-label={full ? `Ví VCA, số dư ${full}` : 'Ví VCA'}
-          className="hover:bg-vca-50 flex items-center gap-2 pr-2.5 pl-3 transition-colors dark:hover:bg-white/5"
+          className="hover:bg-vca-900/[0.04] focus-visible:ring-vca-500 flex h-full items-center gap-2.5 rounded-full pr-1 pl-0 transition-colors focus-visible:ring-2 focus-visible:outline-none sm:pr-3 dark:hover:bg-white/5"
         >
-          <Wallet className="text-vca-700 dark:text-gold-300 h-4 w-4 shrink-0" strokeWidth={1.9} />
-          <span
-            className="text-vca-950 hidden text-[13px] font-bold whitespace-nowrap tabular-nums sm:inline dark:text-white"
-            aria-live="polite"
-          >
-            {label ?? <span className="bg-vca-900/10 inline-block h-3 w-16 animate-pulse rounded align-middle dark:bg-white/10" />}
+          <span className="text-vca-950 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#efd9a4] via-[#d9b56a] to-[#b98f44] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_2px_6px_-2px_rgba(185,143,68,0.7)]">
+            <Wallet className="h-4 w-4" strokeWidth={2} />
+          </span>
+          <span className="hidden flex-col leading-none sm:flex">
+            <span className="text-gold-600 dark:text-gold-300 mb-1 text-[9.5px] font-semibold tracking-[0.16em] uppercase xl:hidden 2xl:block">
+              Số dư ví
+            </span>
+            <span
+              className="text-vca-950 min-w-[84px] text-[14px] font-bold whitespace-nowrap tabular-nums dark:text-white"
+              aria-live="polite"
+            >
+              {balance != null ? (
+                full
+              ) : failed ? (
+                <span className="text-[12.5px] font-semibold text-[#7a8196]">Không tải được</span>
+              ) : (
+                <span className="bg-vca-900/10 inline-block h-3.5 w-24 animate-pulse rounded align-middle dark:bg-white/10" />
+              )}
+            </span>
           </span>
         </Link>
       </AppTooltip>
-      <AppTooltip content="Nạp tiền vào ví" side="bottom">
-        <Link
-          to="/account/wallet?nap=1"
-          aria-label="Nạp tiền vào ví"
-          className="bg-ruby-600 hover:bg-ruby-500 flex items-center gap-1 px-2.5 text-[12.5px] font-bold text-white transition-colors"
-        >
-          <Plus className="h-4 w-4" strokeWidth={2.6} />
-          <span className="hidden xl:inline">Nạp</span>
-        </Link>
-      </AppTooltip>
+      <Link
+        to="/account/wallet?nap=1"
+        aria-label="Nạp tiền vào ví"
+        className={cn(
+          // Phones: the capsule shrinks to the wallet button, top-up sits on the wallet page.
+          'bg-vca-900 hover:bg-vca-800 focus-visible:ring-gold-300 group hidden h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold whitespace-nowrap text-white transition-all focus-visible:ring-2 focus-visible:outline-none sm:flex sm:px-3.5',
+          'shadow-[inset_0_0_0_1px_rgba(226,196,131,0.4),0_6px_14px_-6px_rgba(13,33,73,0.65)] hover:shadow-[inset_0_0_0_1px_rgba(226,196,131,0.7),0_8px_18px_-6px_rgba(13,33,73,0.7)]',
+          'dark:bg-gold-300 dark:text-vca-950 dark:hover:bg-gold-200',
+        )}
+      >
+        <Plus
+          className="text-gold-300 dark:text-vca-950 h-3.5 w-3.5 transition-transform duration-300 group-hover:rotate-90"
+          strokeWidth={2.8}
+        />
+        <span className="xl:hidden 2xl:inline">Nạp tiền</span>
+      </Link>
     </div>
   );
 }

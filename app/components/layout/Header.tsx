@@ -178,7 +178,7 @@ export function Header({ settings, xmas = false }: HeaderProps) {
   return (
     <>
       <div className="bg-vca-950 text-gold-200/90 hidden h-9 items-center text-[11.5px] md:flex">
-        <div className="container flex items-center justify-between gap-5">
+        <div className="mx-auto flex w-full max-w-[1880px] items-center justify-between gap-5 px-4 sm:px-6 lg:px-8 2xl:px-10">
           <span className="tracking-[0.06em]">
             <b className="text-gold-300 font-semibold">{brandName}</b>
             <span className="mx-2 text-white/25">/</span>
@@ -192,68 +192,74 @@ export function Header({ settings, xmas = false }: HeaderProps) {
         </div>
       </div>
       <header className="border-vca-900/[0.07] sticky top-0 z-50 border-b bg-white dark:border-white/10 dark:bg-[#0b1324]">
-        <div className="mx-auto flex h-[74px] w-full max-w-[1480px] items-center gap-3 px-4 sm:px-6 xl:px-8">
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-vca-900 -ml-2 h-10 w-10 lg:hidden dark:text-white"
-                aria-label="Mở menu"
-              >
-                <Menu className="h-5 w-5" strokeWidth={1.75} />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="bg-ivory w-[300px] p-0 dark:bg-[#0b1324]">
-              <SheetHeader className="border-vca-900/10 border-b px-5 py-4">
-                <SheetTitle className="font-display text-vca-900 text-xl dark:text-white">{brandName}</SheetTitle>
-                <SheetDescription className="text-xs">{tagline}</SheetDescription>
-              </SheetHeader>
-              <nav className="flex flex-col p-2" aria-label="Menu chính">
-                {navLinks.map((link) => (
-                  <NavLink
-                    key={link.to}
-                    to={link.to}
-                    end={link.to === '/'}
-                    onClick={() => setMenuOpen(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        'rounded-lg px-4 py-3 text-[15px] font-medium transition-colors',
-                        isActive
-                          ? 'bg-vca-900 text-white'
-                          : 'text-vca-950 hover:bg-vca-50 dark:text-gray-200 dark:hover:bg-white/5',
-                      )
-                    }
-                  >
-                    {link.label}
-                  </NavLink>
-                ))}
-              </nav>
-            </SheetContent>
-          </Sheet>
+        {/* Logo hard left, actions hard right. Up to 1800px the menu sits centred between them (equal gaps);
+            from 1800px a 1fr·auto·1fr grid puts it on the page centre. */}
+        <div className="mx-auto flex h-[74px] w-full max-w-[1880px] items-center gap-2 px-3 min-[1800px]:grid min-[1800px]:grid-cols-[1fr_auto_1fr] sm:gap-4 sm:px-6 lg:px-8 2xl:px-10">
+          <div className="flex shrink-0 items-center gap-2 justify-self-start sm:gap-3">
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-vca-900 -ml-2 h-10 w-10 xl:hidden dark:text-white"
+                  aria-label="Mở menu"
+                >
+                  <Menu className="h-5 w-5" strokeWidth={1.75} />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="bg-ivory w-[300px] p-0 dark:bg-[#0b1324]">
+                <SheetHeader className="border-vca-900/10 border-b px-5 py-4">
+                  <SheetTitle className="font-display text-vca-900 text-xl dark:text-white">{brandName}</SheetTitle>
+                  <SheetDescription className="text-xs">{tagline}</SheetDescription>
+                </SheetHeader>
+                <nav className="flex flex-col p-2" aria-label="Menu chính">
+                  {navLinks.map((link) => (
+                    <NavLink
+                      key={link.to}
+                      to={link.to}
+                      end={link.to === '/'}
+                      onClick={() => setMenuOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          'rounded-lg px-4 py-3 text-[15px] font-medium transition-colors',
+                          isActive
+                            ? 'bg-vca-900 text-white'
+                            : 'text-vca-950 hover:bg-vca-50 dark:text-gray-200 dark:hover:bg-white/5',
+                        )
+                      }
+                    >
+                      {link.label}
+                    </NavLink>
+                  ))}
+                </nav>
+              </SheetContent>
+            </Sheet>
 
-          <Link
-            to="/"
-            className="group mr-2 -ml-1 flex shrink-0 items-center gap-3 xl:mr-8"
-            aria-label={brandName + ' — trang chủ'}
+            <Link to="/" className="group flex shrink-0 items-center gap-3" aria-label={brandName + ' — trang chủ'}>
+              <span className="relative">
+                <span className="ring-vca-900/10 grid h-11 place-items-center rounded-[10px] bg-white px-2 shadow-[0_1px_0_rgba(13,33,73,0.06),0_8px_20px_-8px_rgba(13,33,73,0.35)] ring-1">
+                  <img src={logoUrl || '/logo-vca-mark.png'} alt="" className="h-[30px] w-auto object-contain" />
+                </span>
+                {xmas && (
+                  <SantaHat className="absolute -top-[19px] -left-[16px] h-[32px] w-[40px] -rotate-[20deg] drop-shadow-sm" />
+                )}
+              </span>
+              {/* Brand words: room for them below xl (menu collapsed) and on wide screens. */}
+              <span className="3xl:block hidden sm:block xl:hidden">
+                <span className="font-display text-vca-900 block text-[21px] leading-none font-semibold tracking-[0.02em] dark:text-white">
+                  {brandName}
+                </span>
+                <span className="text-gold-600 dark:text-gold-300 mt-1.5 block text-[9.5px] font-semibold tracking-[0.26em]">
+                  MYSTERY CARD CLUB
+                </span>
+              </span>
+            </Link>
+          </div>
+
+          <nav
+            className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 min-[1800px]:justify-self-center xl:flex xl:gap-1"
+            aria-label="Menu chính"
           >
-            <span className="relative">
-              <span className="ring-vca-900/10 grid h-11 place-items-center rounded-[10px] bg-white px-2 shadow-[0_1px_0_rgba(13,33,73,0.06),0_8px_20px_-8px_rgba(13,33,73,0.35)] ring-1">
-                <img src={logoUrl || '/logo-vca-mark.png'} alt="" className="h-[30px] w-auto object-contain" />
-              </span>
-              {xmas && <SantaHat className="absolute -top-[19px] -left-[16px] h-[32px] w-[40px] -rotate-[20deg] drop-shadow-sm" />}
-            </span>
-            <span className="hidden sm:block">
-              <span className="font-display text-vca-900 block text-[21px] leading-none font-semibold tracking-[0.02em] dark:text-white">
-                {brandName}
-              </span>
-              <span className="text-gold-600 dark:text-gold-300 mt-1.5 block text-[9.5px] font-semibold tracking-[0.26em]">
-                MYSTERY CARD CLUB
-              </span>
-            </span>
-          </Link>
-
-          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex xl:gap-1" aria-label="Menu chính">
             {navLinks.map((link) => (
               <NavLink
                 key={link.to}
@@ -261,7 +267,7 @@ export function Header({ settings, xmas = false }: HeaderProps) {
                 end={link.to === '/'}
                 className={({ isActive }) =>
                   cn(
-                    'relative px-2 py-2 text-[11.5px] font-semibold tracking-[0.04em] whitespace-nowrap uppercase transition-colors xl:px-2.5 xl:text-[12px] xl:tracking-[0.06em] 2xl:px-3.5 2xl:text-[12.5px] 2xl:tracking-[0.08em]',
+                    'relative px-1.5 py-2 text-[11.5px] font-semibold tracking-[0.04em] whitespace-nowrap uppercase transition-colors xl:px-2 xl:text-[12px] xl:tracking-[0.06em] 2xl:px-3 2xl:text-[12.5px] 2xl:tracking-[0.06em]',
                     'after:bg-ruby-500 after:absolute after:right-2 after:bottom-0 after:left-2 after:h-[2px] after:origin-left after:rounded-full after:transition-transform after:duration-300',
                     isActive
                       ? 'text-vca-900 after:scale-x-100 dark:text-white'
@@ -274,7 +280,7 @@ export function Header({ settings, xmas = false }: HeaderProps) {
             ))}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-4 xl:ml-6">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 justify-self-end sm:gap-2">
             <div className="border-vca-900/10 hidden items-center gap-0.5 rounded-full border bg-white p-1 shadow-[0_1px_2px_rgba(13,33,73,0.05)] sm:flex dark:border-white/10 dark:bg-white/[0.03]">
               <div className="hidden md:block">
                 <GlobalSearchDialog />

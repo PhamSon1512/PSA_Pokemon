@@ -8,6 +8,8 @@
 @custom-variant child (&>*);
 
 @theme {
+  /* Wide desktops (header shows brand words beside a centred full menu). */
+  --breakpoint-3xl: 106.25rem;
   --font-sans:
     'Be Vietnam Pro', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
   --font-heading: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
@@ -191,7 +193,7 @@ h6 {
   /* VCA TCG specific */
   --bg-color: #f6f4ef;
   --surface-color: #ffffff;
-  --shadow-custom: 0 12px 30px rgba(13,33,73,.08);
+  --shadow-custom: 0 12px 30px rgba(13, 33, 73, 0.08);
 }
 
 .dark {
@@ -235,8 +237,16 @@ h6 {
   * {
     @apply border-border outline-ring/50;
   }
+  /* Tailwind v4 resets buttons to the default arrow: everything clickable shows the hand again. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  summary,
+  label[for],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
   body {
-    @apply bg-[var(--bg-color)] text-text-main;
+    @apply text-text-main bg-[var(--bg-color)];
   }
 
   /* Global Scrollbar Styling */
@@ -286,15 +296,32 @@ h6 {
   }
 }
 @keyframes vca-pack-shake {
-  0%, 100% { transform: rotate(0) scale(1); }
-  20% { transform: rotate(-2deg) scale(1.02); }
-  40% { transform: rotate(2deg) scale(1.03); }
-  60% { transform: rotate(-1.5deg) scale(1.02); }
-  80% { transform: rotate(1deg) scale(1.01); }
+  0%,
+  100% {
+    transform: rotate(0) scale(1);
+  }
+  20% {
+    transform: rotate(-2deg) scale(1.02);
+  }
+  40% {
+    transform: rotate(2deg) scale(1.03);
+  }
+  60% {
+    transform: rotate(-1.5deg) scale(1.02);
+  }
+  80% {
+    transform: rotate(1deg) scale(1.01);
+  }
 }
 @keyframes vca-card-reveal {
-  from { opacity: 0; transform: translateY(14px) rotateY(80deg); }
-  to { opacity: 1; transform: translateY(0) rotateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotateY(80deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateY(0);
+  }
 }
 .vca-marquee {
   display: flex;
@@ -318,8 +345,12 @@ h6 {
 }
 .vca-stars {
   background-image: radial-gradient(#fff 1px, transparent 1.6px), radial-gradient(#e6d09b 1px, transparent 1.8px);
-  background-size: 61px 61px, 107px 107px;
-  background-position: 2px 8px, 33px 23px;
+  background-size:
+    61px 61px,
+    107px 107px;
+  background-position:
+    2px 8px,
+    33px 23px;
 }
 @media (prefers-reduced-motion: reduce) {
   .vca-marquee,
@@ -331,16 +362,31 @@ h6 {
 
 /* ── Christmas season ─────────────────────────────────────────────────────── */
 @keyframes vca-twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 @keyframes vca-sway {
-  0%, 100% { transform: rotate(-4deg); }
-  50% { transform: rotate(4deg); }
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
 }
 @keyframes vca-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
 }
 .vca-twinkle {
   animation: vca-twinkle 2.4s ease-in-out infinite;
@@ -378,8 +424,14 @@ h6 {
 
 /* Recent pulls: each new row flips up from below */
 @keyframes vca-flip-up {
-  from { opacity: 0; transform: translateY(60%) rotateX(-75deg); }
-  to { opacity: 1; transform: translateY(0) rotateX(0); }
+  from {
+    opacity: 0;
+    transform: translateY(60%) rotateX(-75deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateX(0);
+  }
 }
 .vca-flip-up {
   transform-origin: 50% 100%;
@@ -388,8 +440,14 @@ h6 {
 
 /* Floating chat buttons: soft radar waves */
 @keyframes vca-wave {
-  0% { transform: scale(0.92); opacity: 0.7; }
-  100% { transform: scale(1.65); opacity: 0; }
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
 }
 .vca-wave::before,
 .vca-wave::after {
@@ -420,7 +478,10 @@ h6 {
 
 /* Mystery reel: frame colour follows the card's rarity (--rc); the card under the marker lifts and glows. */
 .vca-reel-cell {
-  transition: transform 140ms ease-out, filter 140ms ease-out, opacity 400ms;
+  transition:
+    transform 140ms ease-out,
+    filter 140ms ease-out,
+    opacity 400ms;
 }
 .vca-reel-cell[data-active] {
   transform: scale(1.1);
@@ -433,7 +494,9 @@ h6 {
   box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.7);
 }
 .vca-reel-cell[data-active] .vca-reel-frame {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 26px 4px var(--rc);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 0 26px 4px var(--rc);
 }
 .vca-reel-super {
   padding: 3px;
@@ -442,7 +505,9 @@ h6 {
   animation: vca-super-spin 2.4s linear infinite;
 }
 .vca-reel-cell[data-active] .vca-reel-super {
-  box-shadow: 0 0 0 2px #fff, 0 0 36px 8px rgba(246, 215, 122, 0.8);
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 36px 8px rgba(246, 215, 122, 0.8);
 }
 @property --vca-spin {
   syntax: '<angle>';
@@ -450,10 +515,14 @@ h6 {
   initial-value: 0deg;
 }
 @keyframes vca-super-spin {
-  to { --vca-spin: 360deg; }
+  to {
+    --vca-spin: 360deg;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vca-reel-super { animation: none; }
+  .vca-reel-super {
+    animation: none;
+  }
 }
 
 /* Admin: one typeface everywhere — serif/display/mono utilities fall back to the UI sans. */

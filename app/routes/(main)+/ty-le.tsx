@@ -166,7 +166,7 @@ export default function OddsPage({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <section className="bg-vca-950 relative overflow-hidden text-white">
+    <section className="bg-vca-950 relative overflow-clip text-white">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,#17397d_0%,transparent_55%)]" aria-hidden />
       <div className="vca-stars absolute inset-0 opacity-20" aria-hidden />
 
