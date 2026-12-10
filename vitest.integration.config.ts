@@ -19,6 +19,10 @@ export default defineConfig({
   },
   test: {
     name: 'integration',
-    include: ['app/.server/__tests__/auth.service.test.ts', 'app/.server/__tests__/rbac.service.test.ts'],
+    include: [
+      'app/.server/__tests__/auth.service.test.ts',
+      'app/.server/__tests__/rbac.service.test.ts',
+      'app/.server/__tests__/password-reset.service.test.ts',
+    ],
   },
 });

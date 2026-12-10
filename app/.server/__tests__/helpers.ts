@@ -84,6 +84,15 @@ export const USERS_DDL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS users_phone_active_udx ON users (phone) WHERE deleted_at IS NULL`,
 ];
 
+export const PASSWORD_RESET_DDL = [
+  `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL,
+    sent_at INTEGER NOT NULL
+  )`,
+];
+
 export const MEDIA_DDL = [
   `CREATE TABLE IF NOT EXISTS media (
     id TEXT PRIMARY KEY NOT NULL,

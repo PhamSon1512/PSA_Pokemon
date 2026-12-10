@@ -67,3 +67,13 @@ export const emailVerificationCodes = table('email_verification_codes', {
   attempts: integer('attempts').notNull().default(0),
   sentAt: integer('sent_at', { mode: 'timestamp' }).notNull(),
 });
+
+/** One live forgot-password link per user (SHA-256 of the token only); a new request replaces the row. */
+export const passwordResetTokens = table('password_reset_tokens', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+  sentAt: integer('sent_at', { mode: 'timestamp' }).notNull(),
+});

@@ -184,7 +184,7 @@ import { requireAuthSession, requireSuperadmin } from './guard';
 import { verifyImage } from './image-sniff';
 import { verifyJwt } from './jwt';
 import { adminEmail, mailEnabled, mailOrigin, sendMail } from './mail';
-import { deliveryAdminMail, topupAdminMail, verificationCodeMail } from './mail-templates';
+import { deliveryAdminMail, passwordChangedMail, passwordResetMail, topupAdminMail, verificationCodeMail } from './mail-templates';
 import { enforce, ensurePolicies, normaliseResource } from './rbac';
 import { listAuditLogs, recordAuditLog } from './services/audit-log.service';
 import { changeMyPassword, login, refreshAccessToken, register, updateMyProfile } from './services/auth.service';
@@ -228,6 +228,13 @@ import {
   updateOrderStatus,
   verifyOrderPayment,
 } from './services/order.service';
+import {
+  checkResetToken,
+  issuePasswordReset,
+  RESET_COOLDOWN_SECONDS,
+  RESET_TTL_MINUTES,
+  resetPasswordWithToken,
+} from './services/password-reset.service';
 import {
   createPaymentAccount,
   deletePaymentAccount,
@@ -500,6 +507,8 @@ api.use('/auth/register', createAuthRateLimit('register'));
 api.use('/auth/verify-email', createAuthRateLimit('verify-email'));
 api.use('/auth/resend-code', createAuthRateLimit('resend-code'));
 api.use('/auth/refresh', createAuthRateLimit('refresh'));
+api.use('/auth/forgot-password', createAuthRateLimit('forgot-password'));
+api.use('/auth/reset-password', createAuthRateLimit('reset-password'));
 api.use('/admin/*', requireApiAccess);
 // Every successful admin write through the API leaves an audit entry (payment accounts, order payment,
 // settings, notifications, product deletes… had none). Written after the response, never blocks it.
@@ -672,6 +681,105 @@ api.post('/auth/resend-code', async (c) => {
   return c.json({ ok: true as const, retryAfter }, 200);
 });
 
+// ─── Forgot password (link mailed, 30 minutes, single use) ─────────────────────
+/** Mail and other follow-ups after the response, so the answer time never depends on them. */
+function runInBackground(c: { executionCtx: { waitUntil(p: Promise<unknown>): void } }, work: Promise<unknown>) {
+  try {
+    c.executionCtx.waitUntil(work);
+  } catch {
+    void work; // no execution context (tests)
+  }
+}
+
+const forgotBody = z.object({ email: z.string().trim().min(3).max(254) });
+const newPassword = z
+  .string()
+  .min(8, 'Mật khẩu phải có ít nhất 8 ký tự')
+  .max(128, 'Mật khẩu tối đa 128 ký tự')
+  .regex(/[a-z]/, 'Mật khẩu cần ít nhất 1 chữ thường')
+  .regex(/[A-Z]/, 'Mật khẩu cần ít nhất 1 chữ hoa');
+const resetBody = z
+  .object({ token: z.string().min(1).max(128), password: newPassword, confirmPassword: z.string().max(128) })
+  .refine((v) => v.password === v.confirmPassword, { message: 'Mật khẩu nhập lại không khớp', path: ['confirmPassword'] });
+
+// Same answer whether or not the account exists: the endpoint can't be used to find out who has one.
+api.post('/auth/forgot-password', async (c) => {
+  const parsed = forgotBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success)
+    return c.json({ error: 'Nhập email hoặc số điện thoại đã đăng ký', code: 'VALIDATION_FAILED', field: 'email' }, 400);
+  if (!mailEnabled(c.env)) {
+    return c.json({ error: 'Hệ thống tạm chưa gửi được email. Liên hệ VCA để được hỗ trợ', code: 'MAIL_DISABLED' }, 503);
+  }
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const issued = await issuePasswordReset(db as any, parsed.data.email);
+  if (issued?.token) {
+    const origin = mailOrigin(c.env, c.req.url);
+    runInBackground(
+      c,
+      sendMail(
+        c.env,
+        issued.user.email,
+        passwordResetMail({
+          origin,
+          name: issued.user.name,
+          link: `${origin}/dat-lai-mat-khau?token=${issued.token}`,
+          minutes: RESET_TTL_MINUTES,
+          requestedAt: new Date(),
+        }),
+      ),
+    );
+  }
+  return c.json({ ok: true as const, retryAfter: issued?.retryAfter ?? RESET_COOLDOWN_SECONDS }, 200);
+});
+
+// The reset page asks first, so an expired link shows "request a new one" instead of a form that fails.
+api.get('/auth/reset-password', async (c) => {
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  const found = await checkResetToken(db as any, c.req.query('token') ?? '');
+  return c.json(found ? { valid: true as const, email: found.email } : { valid: false as const }, 200);
+});
+
+api.post('/auth/reset-password', async (c) => {
+  const parsed = resetBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return c.json(
+      { error: issue?.message || 'Dữ liệu không hợp lệ', code: 'VALIDATION_FAILED', field: issue?.path?.join('.') || undefined },
+      400,
+    );
+  }
+  const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
+  try {
+    const user = await resetPasswordWithToken(db as any, parsed.data.token, parsed.data.password);
+    await recordAuditLog(db, {
+      actorId: user.id,
+      action: 'PASSWORD_RESET',
+      resource: 'users',
+      resourceId: user.id,
+      summary: 'Đặt lại mật khẩu qua liên kết email',
+      ip: c.req.header('cf-connecting-ip') ?? null,
+    });
+    runInBackground(
+      c,
+      sendMail(
+        c.env,
+        user.email,
+        passwordChangedMail({
+          origin: mailOrigin(c.env, c.req.url),
+          name: user.name,
+          changedAt: new Date(),
+          via: 'reset',
+          signedOutEverywhere: true,
+        }),
+      ),
+    );
+    return c.json({ ok: true as const }, 200);
+  } catch (err: any) {
+    const { status, body } = toErrorResponse(err);
+    return c.json(body, status as 400);
+  }
+});
+
 api.openapi(authRegisterRoute, async (c) => {
   const input = c.req.valid('json');
   const db = drizzle(c.env.DB, { schema, relations: schemaRelations });
@@ -719,6 +827,23 @@ api.openapi(changePasswordRoute, async (c) => {
     summary: 'Người dùng tự đổi mật khẩu',
     ip: c.req.header('cf-connecting-ip') ?? null,
   });
+  const me = await customerOf(db, userId);
+  if (me.email) {
+    runInBackground(
+      c,
+      sendMail(
+        c.env,
+        me.email,
+        passwordChangedMail({
+          origin: mailOrigin(c.env, c.req.url),
+          name: me.name,
+          changedAt: new Date(),
+          via: 'account',
+          signedOutEverywhere: true,
+        }),
+      ),
+    );
+  }
   return c.json({ ok: true as const }, 200);
 });
 

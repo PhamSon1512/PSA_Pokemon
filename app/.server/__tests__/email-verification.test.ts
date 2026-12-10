@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { adminEmail, DEFAULT_ADMIN_EMAIL, mailEnabled, mailOrigin } from '../mail';
-import { deliveryAdminMail, escapeHtml, topupAdminMail, verificationCodeMail } from '../mail-templates';
+import {
+  deliveryAdminMail,
+  escapeHtml,
+  passwordChangedMail,
+  passwordResetMail,
+  topupAdminMail,
+  verificationCodeMail,
+} from '../mail-templates';
 import { generateCode, hashCode, normalizeCode } from '../services/email-verification.service';
+import { generateResetToken, hashResetToken, isWellFormedToken, maskEmail } from '../services/password-reset.service';
 
 describe('sign-up code', () => {
   it('is always 6 digits, leading zeros kept', () => {
@@ -90,5 +98,83 @@ describe('mail templates', () => {
     expect(m.html).toContain('Miễn phí');
     expect(m.html).toContain('1 Lê Lợi, Q1');
     expect(m.html).toContain(`${origin}/admin/deliveries`);
+  });
+});
+
+describe('customer mails', () => {
+  const origin = 'https://vca.example';
+  const at = new Date('2026-12-10T07:05:00Z');
+  const customerMails = () => [
+    verificationCodeMail({ origin, name: 'Linh', code: '042917', minutes: 10 }),
+    passwordResetMail({ origin, name: 'Linh', link: `${origin}/dat-lai-mat-khau?token=abc`, minutes: 30, requestedAt: at }),
+    passwordChangedMail({ origin, name: 'Linh', changedAt: at, via: 'reset', signedOutEverywhere: true }),
+    passwordChangedMail({ origin, name: 'Linh', changedAt: at, via: 'account', signedOutEverywhere: false }),
+  ];
+
+  it('every customer mail carries the VCA logo at its true aspect ratio, a signature and a plain-text twin', () => {
+    for (const m of customerMails()) {
+      expect(m.html).toContain(`<img src="${origin}/logo-vca-mark.png" width="132" height="43" alt="VCA TCG"`);
+      expect(m.html).toContain('Đội ngũ VCA TCG');
+      expect(m.text).toContain('Đội ngũ VCA TCG');
+      expect(m.text).not.toMatch(/<[a-z]/i);
+      // Calm subjects: no [tags] or shouting, which spam filters score.
+      expect(m.subject).not.toMatch(/\[|\]|!{1,}/);
+    }
+  });
+
+  it('reset mail has the link as a button and as plain text, plus expiry and request time', () => {
+    const link = `${origin}/dat-lai-mat-khau?token=abc`;
+    const m = passwordResetMail({ origin, name: 'Linh', link, minutes: 30, requestedAt: at });
+    expect(m.html.split(`href="${link}"`).length - 1).toBe(2);
+    expect(m.html).toContain('30 phút');
+    expect(m.html).toContain('14:05');
+    expect(m.text).toContain(link);
+  });
+
+  it('password-changed mail points to the forgot page and says how it changed', () => {
+    const viaReset = passwordChangedMail({ origin, name: 'Linh', changedAt: at, via: 'reset', signedOutEverywhere: true });
+    expect(viaReset.html).toContain(`${origin}/quen-mat-khau`);
+    expect(viaReset.html).toContain('Đặt lại qua liên kết email');
+    expect(viaReset.html).toContain('Đã đăng xuất trên mọi thiết bị');
+    const viaAccount = passwordChangedMail({ origin, name: 'Linh', changedAt: at, via: 'account', signedOutEverywhere: false });
+    expect(viaAccount.html).toContain('Đổi trong trang tài khoản');
+    expect(viaAccount.html).not.toContain('Đã đăng xuất trên mọi thiết bị');
+  });
+
+  it('escapes the customer name in reset mails', () => {
+    const m = passwordResetMail({ origin, name: '<img src=x>', link: `${origin}/x`, minutes: 30, requestedAt: at });
+    expect(m.html).not.toContain('<img src=x>');
+  });
+});
+
+describe('reset token', () => {
+  it('is 43 url-safe characters and never repeats', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 500; i++) {
+      const t = generateResetToken();
+      expect(t).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(isWellFormedToken(t)).toBe(true);
+      seen.add(t);
+    }
+    expect(seen.size).toBe(500);
+  });
+
+  it('rejects malformed tokens before any lookup', () => {
+    for (const bad of ['', 'abc', 'x'.repeat(200), "' OR 1=1 --".padEnd(45, 'a'), null, 42]) {
+      expect(isWellFormedToken(bad)).toBe(false);
+    }
+  });
+
+  it('stores only a SHA-256 of the token', async () => {
+    const t = generateResetToken();
+    const h = await hashResetToken(t);
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(h).not.toContain(t);
+    expect(await hashResetToken(t)).toBe(h);
+  });
+
+  it('masks the email on the reset page', () => {
+    expect(maskEmail('linh.nguyen@gmail.com')).toBe('li••••••••@gmail.com');
+    expect(maskEmail('ab@x.vn')).toBe('a•••@x.vn');
   });
 });

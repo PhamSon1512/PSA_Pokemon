@@ -7,6 +7,8 @@ export type MailEnv = {
   ADMIN_NOTIFY_EMAIL?: string;
   SITE_URL?: string;
   MAIL_DEV_LOG?: string;
+  /** Optional address that receives replies (e.g. a support inbox); defaults to the sender. */
+  MAIL_REPLY_TO?: string;
 };
 
 export const DEFAULT_ADMIN_EMAIL = 'vcatcg@gmail.com';
@@ -55,7 +57,17 @@ export async function sendMail(env: MailEnv | undefined, to: string, mail: MailC
         socketTimeoutMs: 15_000,
         responseTimeoutMs: 15_000,
       },
-      { from: { name: 'VCA TCG', email: sender }, to, subject: mail.subject, html: mail.html, text: mail.text },
+      {
+        from: { name: 'VCA TCG', email: sender },
+        to,
+        // Replies reach a person: the footer of every mail invites them.
+        reply: { name: 'VCA TCG', email: env.MAIL_REPLY_TO?.trim() || sender },
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+        // Marks the mail as automatic and transactional (RFC 3834): out-of-office bots do not answer it.
+        headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'OOF, AutoReply' },
+      },
     );
     return true;
   } catch (err) {

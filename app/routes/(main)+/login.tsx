@@ -154,7 +154,13 @@ export default function LoginPage({ loaderData }: Route.ComponentProps) {
                 *
               </span>
             </Label>
-            <span className="text-xs text-[#7a8196]">Quên mật khẩu? Liên hệ VCA qua Zalo</span>
+            <Link
+              to="/quen-mat-khau"
+              state={{ email: email.trim() }}
+              className="text-vca-700 dark:text-gold-300 text-[12.5px] font-semibold hover:underline"
+            >
+              Quên mật khẩu?
+            </Link>
           </div>
           <div className="relative">
             <Input
